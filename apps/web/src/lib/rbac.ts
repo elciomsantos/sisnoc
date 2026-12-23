@@ -21,7 +21,6 @@ const MATRIX: Record<RoleName, ClientAction[]> = {
   ],
   operator: ["view", "manage-incidents", "manage-equipment", "manage-maintenance"],
   viewer: ["view"],
-  tv: ["view"],
 };
 
 export function can(role: RoleName, action: ClientAction): boolean {

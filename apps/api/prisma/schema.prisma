@@ -55,7 +55,7 @@ enum EventOrigin {
 
 model Role {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String   @unique // admin | operator | viewer | tv
+  name        String   @unique // admin | operator | viewer
   description String?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   users       User[]
@@ -353,7 +353,7 @@ model Notification {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   incidentId  String?   @map("incident_id") @db.Uuid
   incident    Incident? @relation(fields: [incidentId], references: [id])
-  channel     String // email | webhook | tv | teams
+  channel     String // email | webhook | teams
   recipient   String?
   template    String?
   payload     Json?     @db.JsonB

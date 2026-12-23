@@ -1,7 +1,7 @@
 import { Controller, Get, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
-import { Roles, RolesGuard } from "../../common/guards/roles.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
 import { PanelsService } from "./panels.service";
 
 @ApiTags("panels")
@@ -9,12 +9,6 @@ import { PanelsService } from "./panels.service";
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PanelsController {
   constructor(private readonly panelsService: PanelsService) {}
-
-  @Get("tv")
-  @Roles("admin", "operator", "viewer", "tv")
-  tv() {
-    return this.panelsService.tv();
-  }
 
   @Get("infra")
   infra() {

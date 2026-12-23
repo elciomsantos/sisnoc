@@ -50,7 +50,6 @@ export const NOC_TOOL_NAMES = [
   "noc_list_equipment",
   "noc_get_equipment_status",
   "noc_list_recent_events",
-  "noc_get_tv_panel",
   "noc_get_overview_metrics",
 ] as const;
 
@@ -180,17 +179,6 @@ export function registerNocTools(server: McpServer, client: NocClient): void {
           pageSize,
         }),
       ),
-  );
-
-  server.registerTool(
-    "noc_get_tv_panel",
-    {
-      description:
-        "Snapshot do painel de TV do NOC (KPIs, links, incidentes recentes). Somente-leitura.",
-      inputSchema: z.object({}),
-      annotations: { readOnlyHint: true },
-    },
-    async () => run(() => client.get("/api/v1/panels/tv")),
   );
 
   server.registerTool(

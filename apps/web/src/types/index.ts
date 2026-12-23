@@ -14,5 +14,4 @@ export type {
   ApiErrorBody,
   Paginated,
   PaginationQuery,
-  PanelTvSnapshot,
 } from "@noc/contracts";

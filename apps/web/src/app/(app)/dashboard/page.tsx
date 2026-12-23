@@ -5,7 +5,7 @@ const CARDS = [
   { label: "Incidentes P2 ativos", value: "—" },
 ] as const;
 
-/** Scaffold Fase 6: KPIs reais de GET /api/v1/panels/tv + /metrics/overview. */
+/** Scaffold Fase 6: KPIs reais de GET /api/v1/panels/infra + /metrics/overview. */
 export default function DashboardPage() {
   return (
     <main>
@@ -23,7 +23,7 @@ export default function DashboardPage() {
       </div>
       <p className="mt-4 text-sm text-slate-400">
         Scaffold — conectando a API real na Fase 6 (status, links e incidentes
-        recentes aparecem aqui e na rota /tv).
+        recentes aparecem aqui).
       </p>
     </main>
   );

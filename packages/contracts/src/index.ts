@@ -34,7 +34,7 @@ export const EVENT_ORIGINS = [
 ] as const;
 export type EventOrigin = (typeof EVENT_ORIGINS)[number];
 
-export const ROLES = ["admin", "operator", "viewer", "tv"] as const;
+export const ROLES = ["admin", "operator", "viewer"] as const;
 export type RoleName = (typeof ROLES)[number];
 
 /** Padrao de erro da API (SPEC-03 §3.9). */
@@ -58,26 +58,3 @@ export interface PaginationQuery {
   pageSize?: number;
 }
 
-/** Resposta de GET /api/v1/panels/tv (SPEC-03 §3.6). */
-export interface PanelTvSnapshot {
-  generatedAt: string;
-  overallStatus: "online" | "degraded" | "critical" | "unknown";
-  counts: {
-    equipmentOnline: number;
-    equipmentOffline: number;
-    p1Active: number;
-    p2Active: number;
-  };
-  links: Array<{
-    name: string;
-    status: string;
-    latencyMs: number | null;
-    lossPct: number | null;
-  }>;
-  recentIncidents: Array<{
-    id: string;
-    severity: Severity;
-    title: string;
-    openedAt: string;
-  }>;
-}

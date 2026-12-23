@@ -7,7 +7,6 @@ const NAV = [
   { href: "/incidents", label: "Incidentes" },
   { href: "/maintenance", label: "Manutencao" },
   { href: "/admin/users", label: "Admin · Usuarios" },
-  { href: "/tv", label: "Painel TV" },
 ] as const;
 
 /**

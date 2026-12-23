@@ -13,3 +13,4 @@ docs/plano-importacao.json
 docs/inventario-*.txt
 __pycache__/
 *.pyc
+*.tsbuildinfo

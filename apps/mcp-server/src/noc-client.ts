@@ -1,7 +1,7 @@
 export interface NocClientConfig {
   /** Base URL da API NOC, ex.: https://noc.exemplo.local (sem barra final). */
   baseUrl: string;
-  /** Token de servico somente-leitura (papel viewer/tv). Nunca logar. */
+  /** Token de servico somente-leitura (papel viewer). Nunca logar. */
   token?: string;
   timeoutMs: number;
 }
