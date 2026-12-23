@@ -1,95 +1,115 @@
-# Plataforma NOC — estrutura inicial (scaffold executavel)
+# Plataforma NOC
 
-Monorepo montado a partir das specs existentes (`specs/especificacao.md`,
-`modelos/modelos.md` SPEC-01..12, `plano-detalhado-implementacao-noc.md`).
-**Estado:** estrutura + builds passando; regras de negocio, banco no ar e
-integracoes reais sao as Fases seguintes do plano (servicos marcados como
-stub/TODO nos arquivos). Nenhum dado de producao aqui ainda — Digifort,
-SIGAV/SIGMON/SICAV e o host-alvo entram nas Fases 0/1/4/7.
+Monitoramento centralizado do Digifort 7.4.1 (servidores de câmeras e
+servidor dedicado às centrais de alarme), da rede e dos sistemas
+SIGMON/SICAV/SIGAV, com eventos/incidentes consolidados.
+
+**Bases:** `specs/especificacao.md` · `docs/modelos/modelos.md` (SPEC-01…12) ·
+`plano-detalhado-implementacao-noc.md` (arquitetura, decisões D1–D9, roadmap
+por fases). Este README é o resumo operacional — o detalhe está nessas bases.
 
 ## Estrutura
 
 ```text
 apps/
-  api/          NestJS (SPEC-08) — modulos e rotas da SPEC-03, Prisma da SPEC-02,
-                health live/ready, OpenAPI em /api/docs (servicos stub Fase 5)
-  web/          Next.js App Router (SPEC-07) — login, dashboard, equipamentos,
-                incidentes, manutencao, admin, /tv (telas scaffold Fase 6)
-  mcp-server/   MCP somente-leitura p/ agente AI (plano §7.1) — 8 tools noc_*
-packages/
-  contracts/    Tipos/enums compartilhados (@noc/contracts)
+  api/          NestJS — módulos/rotas das specs, Prisma (SPEC-02), health, OpenAPI /api/docs
+  web/          Next.js — login, dashboard, equipamentos, incidentes, manutenção, admin
+  mcp-server/   MCP somente-leitura p/ agente AI (tools noc_*, ver abaixo)
+packages/contracts/   Tipos/enums compartilhados
 infra/
   compose/      docker-compose.yml (SPEC-01) + .env.example
   config/       nginx, prometheus, blackbox, grafana/provisioning, zabbix
-docs/
-  inventario-fase0.md   roteiro de inventario da Fase 0 (template)
+scripts/        inventário, descoberta, validação e importação de hosts
+specs/  docs/modelos/   Especificações-base do projeto
 ```
 
-Plano, decisoes D1–D10 e roadmap por fases: `plano-detalhado-implementacao-noc.md`
-(plano original de fases em `plano-criacao-noc.md`).
-
-## Versoes pinadas do scaffold
-
-Majors estaveis conhecidas (upgrade p/ latest avaliado na Fase 1/9):
-NestJS 10, Prisma 6, Next.js 15 + React 19, Tailwind 3, TypeScript 5.7,
-class-validator 0.14. Imagens Docker usam referencias de familia com
-`TODO Fase 1: pin homologado` — nunca `:latest` em producao.
+**Stack pinada do scaffold** (upgrade avaliado na Fase 1): NestJS 10,
+Prisma 6, Next.js 15 + React 19, Tailwind 3, TypeScript 5.7, PostgreSQL 16,
+Redis 7 + BullMQ, Zabbix 7.0, Grafana 11.5, Prometheus/Blackbox restritos.
 
 ## Desenvolvimento local
-
-Pre-requisitos: Node >= 20, pnpm >= 9 (`corepack enable`), Docker (so p/ infra).
 
 ```bash
 pnpm install
 pnpm --filter @noc/contracts build
-pnpm --filter @noc/api prisma:generate   # exige so o schema (sem banco)
-
-# API (porta 3000) — health/live responde sem banco; ready reporta o estado
+pnpm --filter @noc/api prisma:generate
 cp apps/api/.env.example apps/api/.env
-pnpm --filter @noc/api start:dev
-
-# Web (porta 3001, terminal separado)
-pnpm --filter @noc/web dev
+pnpm --filter @noc/api start:dev     # API :3000 (health sem banco; ready reporta o estado)
+pnpm --filter @noc/web dev           # Web :3001 (terminal separado)
 ```
 
-Banco local (Fase 5): subir so o Postgres do compose e gerar a migration
-inicial — passo a passo em `apps/api/prisma/migrations/README.md`.
+Serviços da API são **stubs da Fase 5** (listas vazias no formato da SPEC-03,
+mutações retornam 503 com TODO) — health, validação, erro padronizado e
+OpenAPI já funcionam. Regras reais (auth JWT RS256, ingestão idempotente,
+dedup, transições) são a Fase 5 do plano.
 
-## Infraestrutura (Docker Compose)
+## Banco de dados (migration inicial — Fase 5)
+
+A migration ainda não foi gerada (não há banco residente). Quando subir o
+`noc-postgres` do compose: `pnpm --filter @noc/api prisma migrate dev --name init`,
+adicionar `CREATE EXTENSION IF NOT EXISTS "pgcrypto";` e `"pg_trgm";` no SQL
+gerado, revisar índices/uniques contra a SPEC-02 e commitar. Nunca aplicar em
+produção sem dump prévio + rollback documentado.
+
+## Infraestrutura
 
 ```bash
-cp infra/compose/.env.example infra/compose/.env   # gerar segredos: openssl rand -hex 24
+cp infra/compose/.env.example infra/compose/.env   # segredos: openssl rand -hex 24
 chmod 600 infra/compose/.env
-pnpm infra:config        # valida o compose sem subir nada
+pnpm infra:config        # valida sem subir nada
 docker compose --env-file infra/compose/.env -f infra/compose/docker-compose.yml up -d
 ```
 
-Em producao o layout alvo e `/opt/noc/{compose,config,data,logs,backups,secrets}`
-com `.env` 0600 fora do Git (SPEC-01). Certificados TLS em
-`infra/config/nginx/certs/` (Fase 1). So o nginx publica 80/443.
+Produção: layout `/opt/noc/{compose,config,data,logs,backups,secrets}`,
+`.env` 0600 fora do Git, certificados em `infra/config/nginx/certs/`
+(Fase 1). Só o nginx publica 80/443; imagens com `TODO Fase 1: pin homologado`
+devem ser pinadas antes de produção (nunca `:latest`).
 
-## Rastreamento de hosts (pronto para a Fase 0/2)
+## Rastreamento de hosts (quando autorizado)
 
-Kit completo e testado para quando for rastrear todos os hosts — ver
-`docs/rastreamento-hosts.md`: inventario somente-leitura do host
-(`scripts/inventario-host.sh`), descoberta conservadora em CIDR autorizado
-(`scripts/descobrir_hosts.py`), CSV validado (`scripts/validar_hosts.py`,
-modelo em `examples/hosts-exemplo.csv`), importacao idempotente para o
-Zabbix com dry-run (`scripts/importar_hosts.py`) e **10 templates Zabbix 7.0
-ja importados/validados** num servidor descartavel
-(`infra/config/zabbix/templates/`). Nenhuma varredura real foi executada.
+Fluxo completo e curto — nenhum passo roda sozinho:
+
+```bash
+scripts/inventario-host.sh                 # inventário somente-leitura do host
+python3 scripts/descobrir_hosts.py <CIDRs-autorizados> --out descobertos.csv
+# classificar (name/type/location/source) em hosts.csv:
+# name,hostname,ip,type,zabbix_group,zabbix_template,location,source,external_ref,notes
+python3 scripts/validar_hosts.py hosts.csv
+python3 scripts/importar_hosts.py hosts.csv --out plano-importacao.json   # dry-run
+ZBX_API_TOKEN=... ZBX_SNMP_COMMUNITY=... python3 scripts/importar_hosts.py hosts.csv \
+  --apply --zabbix-url http://<zabbix-web>/api_jsonrpc.php
+```
+
+- Templates Zabbix 7.0 em `infra/config/zabbix/templates/` (Linux, Windows,
+  switch SNMP, disco/RAID, link, câmera, DVR, Digifort, database, self),
+  **validados por importação real (10/10)** num Zabbix descartável.
+  Pré-requisitos por tipo estão no cabeçalho de cada YAML.
+- Hosts Linux de infraestrutura: instalar os UserParameters somente-leitura
+  de `infra/config/zabbix/agent/` (conf + scripts mdraid/smart/raid-hw/docker
+  + sudoers mínimo) — nenhum comando corretivo automático.
+- Importador é idempotente (cria ou atualiza, nunca apaga) e resolve
+  grupo/template por nome; community SNMP só via env no apply, nunca no CSV.
+  Rollback: desativar os hosts criados, usando `plano-importacao.json` como lista.
 
 ## MCP do NOC (agente AI, somente-leitura)
 
-Ver `apps/mcp-server/README.md`. Resumo: `pnpm --filter @noc/mcp-server build`
-e definir `NOC_API_BASE_URL`/`NOC_API_TOKEN` (viewer). Registrado em
-`opencode.json` como MCP `noc`.
+Servidor MCP (stdio) em `apps/mcp-server/`, registrado no `opencode.json`
+como `noc`. Tools `GET` com `readOnlyHint`: `noc_health_status`,
+`noc_list_incidents`, `noc_get_incident`, `noc_list_equipment`,
+`noc_get_equipment_status`, `noc_list_recent_events`,
+`noc_get_overview_metrics`. Credencial exclusiva `NOC_API_TOKEN` de serviço
+somente-leitura (viewer) — sem escrita, sem acesso direto ao banco.
 
-## O que NAO esta pronto (de proposito)
+```bash
+pnpm --filter @noc/mcp-server build   # gera dist/index.js (usado pelo opencode.json)
+```
 
-- Servicos da API sao stubs explicitos (501/503 ou listas vazias no formato
-  da SPEC-03); health, validacao, filtro de erro padronizado e OpenAPI ja funcionam.
-- Autenticacao/JWT RS256, ingestao idempotente, dedup e transicoes: Fase 5.
-- Coleta Zabbix/Digifort e integracoes SIGAV/SIGMON/SICAV: Fases 2–4 e 7
-  (dependem do inventario da Fase 0 e dos contratos reais).
-- Dashboards Grafana completos e self-monitoring: Fase 8.
+Configuração: `NOC_API_BASE_URL`, `NOC_API_TOKEN`, `NOC_API_TIMEOUT_MS`.
+Sem backend no ar, as tools retornam erro tratável ao agente (sem crash).
+
+## Limites atuais
+
+- Coleta Zabbix/Digifort e integrações SIGAV/SIGMON/SICAV dependem do
+  inventário (Fase 0), dos contratos reais (Fases 1/4/7) — não há endpoint
+  inventado além do que as specs definem.
+- Dashboards completos do Grafana e self-monitoring externo: Fase 8.

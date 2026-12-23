@@ -1,14 +1,14 @@
 # Plano Detalhado de Implementação — Plataforma NOC
 
-**Base:** `plano-criacao-noc.md` + `specs/especificacao.md` + `modelos/modelos.md` (SPEC-01…12) + `specs/seguranca.md` (20 controles) + `specs/build-orchestrator.md` / `validator.md` / `optimizer.md`
+**Base:** `specs/especificacao.md` + `docs/modelos/modelos.md` (SPEC-01…12) + `specs/seguranca.md` (20 controles) + `specs/build-orchestrator.md` / `validator.md` / `optimizer.md`
 **Status:** proposta para aprovação na Fase 1 — nenhum serviço existente alterado até o inventário (Fase 0)
 
 ## 1. Objetivo e premissas inegociáveis
 
-Plataforma centralizada sobre **Digifort 7.4.1**: servidores que atendem **800 câmeras** + **1 servidor Digifort dedicado às centrais de alarmes**, mais rede, **SIGMON, SICAV e SIGAV**. Consolida eventos/incidentes, com UI operacional, rota `/tv` somente-leitura e Grafana técnico.
+Plataforma centralizada sobre **Digifort 7.4.1**: servidores que atendem **800 câmeras** + **1 servidor Digifort dedicado às centrais de alarmes**, mais rede, **SIGMON, SICAV e SIGAV**. Consolida eventos/incidentes, com UI operacional e Grafana técnico.
 
 1. **Zabbix é a fonte principal** de monitoramento. Prometheus só para `/metrics` de aplicações. Série temporal de alta frequência **não** vai para o PostgreSQL do NOC (só estado consolidado/eventos/incidentes).
-2. **Não se presume coleta direta câmera-a-câmera pelo NOC.** Cobertura de câmeras/centrais depende do que o Digifort expõe (API/SDK, eventos HTTP/Global Events — ver §8 do plano-criacao). Homologar câmeras e alarmes **separadamente**.
+2. **Não se presume coleta direta câmera-a-câmera pelo NOC.** Cobertura de câmeras/centrais depende do que o Digifort expõe (API/SDK, eventos HTTP/Global Events — ver §8). Homologar câmeras e alarmes **separadamente**.
 3. **SIGAV é fonte dos seus cadastros.** Integração só por API/webhook autenticado — nunca acesso direto ao banco SIGAV.
 4. **Nenhuma ação corretiva automática** em RAID/disco; scripts SMART/RAID somente-leitura. Nenhuma alteração em serviço existente sem inventário + rollback.
 5. Implantação **incremental por fases com gate** (§6): não avançar sem critério cumprido ou exceção formal da operação.
@@ -26,7 +26,7 @@ Plataforma centralizada sobre **Digifort 7.4.1**: servidores que atendem **800 c
 | Visualização técnica | **Grafana** + plugin `alexanderzobnin-zabbix-datasource`, dashboards provisionados em Git | Histórico/gráficos sem reinventar | — |
 | Banco NOC | **PostgreSQL próprio** (instância/credencial separada do Zabbix), UUID, TIMESTAMPTZ/UTC, `pgcrypto`/`pg_trgm` | Transacional p/ incidentes/auditoria; idempotência via `UNIQUE(source_id, external_id)` | Manter séries temporais aqui: proibido |
 | Banco Zabbix | **PostgreSQL dedicado separado** | Isolamento de credencial/carga (SPEC-01/02) | Compartilhar com NOC: proibido |
-| Banco Grafana | **SQLite em volume** na 1ª versão (instância única) | Resolve divergência do §7 do plano-criacao sem 3º Postgres; dashboards em provisioning versionado | Migrar p/ Postgres dedicado só se houver HA/multi-instância |
+| Banco Grafana | **SQLite em volume** na 1ª versão (instância única) | Evita um 3º Postgres sem necessidade; dashboards em provisioning versionado | Migrar p/ Postgres dedicado só se houver HA/multi-instância |
 | Filas/cache | **Redis + BullMQ** (adotado como obrigatório, não opcional) | Retentativas/DLQ SIGAV e notificações, rate-limit/lockout, cache de resolução SIGAV 5 min, dedup | Sem Redis, retry/DLQ e bloqueio de login viram improviso |
 | Backend | **NestJS + TypeScript strict** (adapter padrão), Node LTS vigente | Módulos/guards/interceptors casam com SPEC-08; OpenAPI gerado | Fastify: só se carga exigir (medir antes) |
 | ORM | **Prisma** (decisão D1) + migrações versionadas; SQL cru via `$executeRaw` só onde Prisma não cobre (partições, `INET/MACADDR`, housekeeping) | Tipagem fim-a-fim + migração; SPEC-08 já o prefere | TypeORM: runtime reflections, DX de migração pior p/ este schema relacional simples |
@@ -34,24 +34,23 @@ Plataforma centralizada sobre **Digifort 7.4.1**: servidores que atendem **800 c
 | Auth | JWT **RS256** access 15 min (cookie httpOnly+Secure+SameSite) + refresh 7d com rotação/revogação; senhas **argon2id**; chaves em `/run/secrets`; MFA TOTP opcional p/ admin; lockout 5 falhas/15 min (Redis) | SPEC-03/08/09; refresh em cookie, nunca localStorage | HS256/simples: menor esforço, mas chave simétrica em todo serviço amplia blast-radius |
 | Logs/auditoria | `pino` JSON + `X-Request-Id`, interceptor de auditoria em toda mutação → `audit_logs`; logs sem segredo/PII | Rastreabilidade e gate de segurança | `console.log`: proibido em produção |
 | Resiliência integração | Timeout 15 s, circuit-breaker (`opossum`) p/ SIGAV, retry exponencial + DLQ (§7) | Falha externa não derruba ingestão | Retry infinito: proibido |
-| Frontend | **Next.js App Router + TypeScript strict**, Tailwind + shadcn/ui, server components p/ leitura; `@tanstack/react-query` p/ cache/polling de estado do servidor; **SSE** p/ TV e painéis (unidirecional — §7 D5) | SPEC-07; SSE dispensa gerenciar WebSocket no nginx e reconexão bidirecional | WebSockets a operadores: rever só se surgir tempo-real bidirecional real |
-| Testes/qualidade | Jest+Supertest (backend/API), Vitest (unit), **Playwright** (fluxos + TV 1080p), Lighthouse como meta de homologação; gates de `build-orchestrator.md` (zero crítico, build <180 s) | E2E cobre SPEC-12 itens 6–9 | Cobertura numérica vira meta após protótipo, não gate inicial cego |
+| Frontend | **Next.js App Router + TypeScript strict**, Tailwind + shadcn/ui, server components p/ leitura; `@tanstack/react-query` p/ cache/polling de estado do servidor; **SSE** p/ painéis (unidirecional — §2.1) | SPEC-07; SSE dispensa gerenciar WebSocket no nginx e reconexão bidirecional | WebSockets a operadores: rever só se surgir tempo-real bidirecional real |
+| Testes/qualidade | Jest+Supertest (backend/API), Vitest (unit), **Playwright** (fluxos de operador), Lighthouse como meta de homologação; gates de `build-orchestrator.md` (zero crítico, build <180 s) | E2E cobre SPEC-12 itens 6–9 | Cobertura numérica vira meta após protótipo, não gate inicial cego |
 | CI (quando houver Git) | lint → typecheck → testes → `gitleaks`/audit dependências → build imagens pinadas; pipeline `validate → optimize → build` | Traz `validator/optimizer.md` p/ prática | — |
 
-### 2.1 Decisões que harmonizam as pendências (plano-criacao §7)
+### 2.1 Decisões de harmonização (D1–D9)
 
 | # | Pendência | Decisão adotada |
 |---|---|---|
 | D1 | ORM Prisma × TypeORM | **Prisma** |
 | D2 | Redis/Prometheus necessários? | **Redis sim (obrigatório); Prometheus restrito** |
 | D3 | Banco do Grafana | **SQLite em volume**; provisionamento em Git |
-| D4 | Auth da TV | **Usuário de serviço papel `tv`** logado no browser da TV; sessão só por cookie httpOnly; **sem token em URL/bundle**; escopo backend = `GET /panels/tv` + stream. Rotação pelo admin, troca = novo login na TV |
-| D5 | Tempo real | **SSE único** (`/stream/panels/*`); WebSocket fora do MVP |
-| D6 | Contrato SIGAV | 1ª vez `202 {received:true}`; duplicado `200 {duplicated:true}`; transitório (5xx/timeout) retry 2/4/8/16/32 s (máx. 5) → DLQ `dlq:sigav` + alerta; 4xx sem retry. Assinatura HMAC-SHA256 + timestamp, janela 5 min anti-replay |
-| D7 | Readiness | `/health/live` só processo; `/health/ready` **falha só com Postgres/Redis** (obrigatórios); Zabbix/SIGAV aparecem como `degraded` no corpo, sem derrubar readiness |
-| D8 | Canal de notificação | Interface por canal; MVP = **webhook genérico + e-mail SMTP**; Teams/Slack/Telegram só após escolha da operação na Fase 1 |
-| D9 | `equipment.external_ref` único × multi-fonte | **Não reutilizar sem prefixo**: gravar prefixado por fonte (`zabbix:10084`, `sigav:…`, `digifort:…`); avaliar tabela `equipment_external_refs(source, external_id)` na Fase 1 se uma câmera tiver refs em 2 fontes ao mesmo tempo |
-| D10 | Monorepo × 2 repos | **Monorepo pnpm** (`apps/web`, `apps/api`, `packages/contracts` p/ tipos/OpenAPI) — 1 lockfile, contrato compartilhado; deploy continua 2 imagens |
+| D4 | Tempo real | **SSE único** (`/stream/panels/*`); WebSocket fora do MVP |
+| D5 | Contrato SIGAV | 1ª vez `202 {received:true}`; duplicado `200 {duplicated:true}`; transitório (5xx/timeout) retry 2/4/8/16/32 s (máx. 5) → DLQ `dlq:sigav` + alerta; 4xx sem retry. Assinatura HMAC-SHA256 + timestamp, janela 5 min anti-replay |
+| D6 | Readiness | `/health/live` só processo; `/health/ready` **falha só com Postgres/Redis** (obrigatórios); Zabbix/SIGAV aparecem como `degraded` no corpo, sem derrubar readiness |
+| D7 | Canal de notificação | Interface por canal; MVP = **webhook genérico + e-mail SMTP**; Teams/Slack/Telegram só após escolha da operação na Fase 1 |
+| D8 | `equipment.external_ref` único × multi-fonte | **Não reutilizar sem prefixo**: gravar prefixado por fonte (`zabbix:10084`, `sigav:…`, `digifort:…`); avaliar tabela `equipment_external_refs(source, external_id)` na Fase 1 se uma câmera tiver refs em 2 fontes ao mesmo tempo |
+| D9 | Monorepo × 2 repos | **Monorepo pnpm** (`apps/web`, `apps/api`, `packages/contracts` p/ tipos/OpenAPI) — 1 lockfile, contrato compartilhado; deploy continua 2 imagens |
 
 ## 3. Arquitetura alvo
 
@@ -67,7 +66,7 @@ Rede/switches/links/SGBDs ─> SNMP/ICMP ───────────┘
                      NestJS API /api/v1 ── Prisma ──> PostgreSQL NOC
                        │  ├─ Redis+BullMQ ─> notificações, retry/DLQ, jobs Digifort (poll se API for pull)
                        │  └─ ingestão idempotente → dedup (janela 5 min) → incidentes P1–P4
-                       ├─ SSE ─> Next.js (operador + /tv)
+                       ├─ SSE ─> Next.js (operador)
                        └─ /metrics ─> Prometheus (restrito)
      Grafana ── Zabbix datasource + Postgres NOC (read-only) + Prometheus
      nginx (único 80/443) ─> frontend | /api ─> backend | /grafana, /zabbix só via regra de acesso
@@ -91,9 +90,9 @@ noc/
 - **Dados (SPEC-02):** DDL como está em `modelos.md` 2.1 + retenção 2.3 (eventos 90d, logs integração 60d, incidentes/auditoria 24m, housekeeping diário). Particionamento mensal de `monitoring_events`/`integration_logs` desde o início se volume da Fase 0 indicar.
 - **API (SPEC-03):** auth, equipment (+status/events), incidents (máquina `open→acknowledged→in_progress→resolved→closed`, toda transição em histórico+auditoria), events/ingest idempotente, panels, integrations(SIGAV webhook), maintenance, users/roles, audit-logs. OpenAPI 3.1 em `/api/docs` (acesso restrito).
 - **Regras de domínio (SPEC-08 §8.3):** dedup por `dedup_key`, agrupamento 60 s mesmo equipamento/categoria, dependência pai-offline suprime P1 do filho, flapping = 2 ciclos p/ P1, supressão em manutenção sem apagar o evento.
-- **Frontend (SPEC-07):** login/RBAC, dashboard, equipamentos (lista server-side + detalhe/histórico), fila/detalhe de incidentes com timeline, manutenção/admin, `/tv` fullscreen sem navegação, badge "dados desatualizados" (>60 s ou >3× refresh).
+- **Frontend (SPEC-07):** login/RBAC, dashboard, equipamentos (lista server-side + detalhe/histórico), fila/detalhe de incidentes com timeline, manutenção/admin, badge "dados desatualizados" (>60 s ou >3× refresh).
 - **Monitoramento (SPEC-05):** grupos/templates da §5.1–5.2, UserParameters **somente-leitura** (§5.3), links com 2+ destinos, templates de câmera/DVR só no nível que o Digifort homologar.
-- **Grafana (SPEC-06):** 8 dashboards provisionados, variáveis `$location/$group/$severity`, refresh TV 30 s.
+- **Grafana (SPEC-06):** 8 dashboards provisionados, variáveis `$location/$group/$severity`, refresh automático (30 s tempo real / 60 s técnicos).
 - **Self-monitoring (SPEC-10):** template `NOC/Self` + **check externo independente** (outro host/serviço) — alerta da própria plataforma em ≤2 min.
 
 ## 6. Roadmap por fases (gates, não datas)
@@ -103,13 +102,13 @@ Estimativa em **sprints de 1–2 sem** para 1 dev + apoio ops; paralelismo entre
 | Fase | Entregas-chave | Gate p/ avançar | Specs |
 |---|---|---|---|
 | **0 Descoberta** (1 sprint) | Inventário host (comandos `especificacao §14` + Anexo A de modelos: CPU/RAM/discos/SMART/RAID, `docker ps`, portas, serviços), topologia/VLAN/ACL, mapa câmeras↔servidores Digifort e centrais↔servidor de alarmes, matriz SIGMON/SICAV/SIGAV (dono+interface), volume/retenção, RPO/RTO, domínio/TLS | Inventário revisado; **nada alterado**; dimensionamento sai do preliminar 8vCPU/16GB ou é confirmado | — |
-| **1 Desenho/decisões** (1 sprint, sobrepõe fim da 0) | D1–D10 aprovados, versões pinadas, ambientes/DNS/CA interna, severidade/escalonamento, contratos SIGAV/Digifort/SIGMON/SICAV ou pendências com dono, ADR curto por decisão | Operação aprova; contratos de integração disponíveis ou bloqueios nomeados | 01, 02, 09 |
+| **1 Desenho/decisões** (1 sprint, sobrepõe fim da 0) | D1–D9 aprovados, versões pinadas, ambientes/DNS/CA interna, severidade/escalonamento, contratos SIGAV/Digifort/SIGMON/SICAV ou pendências com dono, ADR curto por decisão | Operação aprova; contratos de integração disponíveis ou bloqueios nomeados | 01, 02, 09 |
 | **2 Base coleta** (1–2 sprints) | Compose + redes, Zabbix+DB dedicado, Grafana (SQLite), Blackbox, nginx; hosts-piloto agente/SNMP/ICMP | Piloto confiável; `ss -lntup` só nginx; `.env` 0600 | 01, 05 |
 | **3 Infra** (2 sprints, ∥ app) | Templates Linux/Windows/switch/disco-RAID/link/DB (§5.2); scripts `noc-mdadm/smart/raid-hw` read-only revisados | Triggers validados em teste; falsos-positivos ajustados; teste RAID degradado em VM **sem ação corretiva** | 05 |
 | **4 Digifort câmeras × alarmes** (2–3 sprints, ∥ app, depende Fase 1) | Homologação separada: saúde host/serviço; câmeras = estado/canais/gravação **se** API expuser; alarmes = fluxo/estado de eventos das centrais; limites de consulta; fallback Zabbix/Blackbox aprovado | Amostra representativa das 800 + 1 fluxo de alarme provados; falha de servidor distinguível de falha de câmera/central; sem interface não-homologada em prod. | 05 |
 | **5 App — dados/API** (2–3 sprints) | Migrações Prisma,SPEC-02 íntegra; API v1, auth/RBAC, ingestão idempotente, dedup/transições, health, logs pino, `/metrics`, circuit-breaker | OpenAPI publicado; duplicada segura; autorização 4 papéis testada | 02, 03, 08 |
-| **6 App — interface** (2–3 sprints, ∥ 3–4) | Telas do §5, SSE, badge stale, `/tv` 1080p | Fluxos por papel OK; TV 24 h sem leak aparente | 07 |
-| **7 Integrações+notif.** (2 sprints; SIGAV pode começar na 5) | SIGAV webhook HMAC+202/200+retry/DLQ (§2.1 D6); SIGMON/SICAV conforme matriz Fase 0/1 — **não inventar contrato**; Zabbix webhook→ingest; notificações webhook/email c/ BullMQ (3 tentativas 5s/30s/2m) | Cada evento acordado chega 1×; falha transitória retenta; persistente rastreável em `integration_logs` | 04, 08 |
+| **6 App — interface** (2–3 sprints, ∥ 3–4) | Telas do §5, SSE, badge stale | Fluxos por papel OK | 07 |
+| **7 Integrações+notif.** (2 sprints; SIGAV pode começar na 5) | SIGAV webhook HMAC+202/200+retry/DLQ (§2.1 D5); SIGMON/SICAV conforme matriz Fase 0/1 — **não inventar contrato**; Zabbix webhook→ingest; notificações webhook/email c/ BullMQ (3 tentativas 5s/30s/2m) | Cada evento acordado chega 1×; falha transitória retenta; persistente rastreável em `integration_logs` | 04, 08 |
 | **8 Dashboards/self** (1 sprint, ∥ 6–7) | 8 dashboards Grafana provisionados; template Self + fonte externa | Coerência Zabbix↔Grafana↔NOC; alerta self ≤2 min testado derrubando backend | 06, 10 |
 | **9 Segurança/backup/homolog.** (2 sprints) | 20 controles de `seguranca.md` com evidência (status/severidade); scan portas/deps/secrets em bundle/logs; `pg_dump` diário criptografado externo (retenção 30d), configs .env criptografado semanal, **ensaio de restauração isolado**; matriz SPEC-12 (12 testes) | Restauração funcional; exceções aceitas formalmente; nenhum secret/porta indevida | 09, 12 |
 | **10 Produção/operação** (1 sprint + hypercare) | Janela controlada, runbooks (start/stop, update, backup/restore, rotação, diagnóstico, rollback por fase — SPEC-11 §11.2), treinamento operadores, aceite formal | Operação aceita; escalonamento e donos nomeados | 11, 12 |
@@ -130,7 +129,7 @@ decisão: agente AI **consulta**, nunca executa ação operacional. Sem tool de 
 | Item | Decisão |
 |---|---|
 | Servidor | `apps/mcp-server/` — TypeScript, `@modelcontextprotocol/server` v2 + `zod/v4`, transporte **stdio local** (processo filho do cliente, ex.: OpenCode; registrado como MCP `noc` no `opencode.json` da raiz) |
-| Tools (8, todas `readOnlyHint`) | `noc_health_status` (`GET /health/ready`), `noc_list_incidents`, `noc_get_incident`, `noc_list_equipment`, `noc_get_equipment_status`, `noc_list_recent_events`, `noc_get_tv_panel`, `noc_get_overview_metrics` — endpoints da SPEC-03 §3.3–3.6 |
+| Tools (7, todas `readOnlyHint`) | `noc_health_status` (`GET /health/ready`), `noc_list_incidents`, `noc_get_incident`, `noc_list_equipment`, `noc_get_equipment_status`, `noc_list_recent_events`, `noc_get_overview_metrics` — endpoints da SPEC-03 §3.3–3.6 |
 | Credencial | `NOC_API_TOKEN` de serviço **somente-leitura** (papel `viewer`, menor escopo possível; backend da Fase 5 deve restringir esse token a GETs de leitura). Fora de Git/log; rotação na Fase 9 |
 | Resiliência | Se a API estiver fora do ar, cada tool retorna `isError` tratável ao agente — o servidor MCP **não crasha** no startup; timeout por chamada `NOC_API_TIMEOUT_MS` (15 s, alinhado à SPEC-08) |
 | Uso pretendido | Resumo de plantão, triagem de P1/P2 ("o que caiu, desde quando, eventos relacionados"), correlação equipamento↔incidentes↔links antes de abrir chamado |
@@ -149,7 +148,7 @@ decisão: agente AI **consulta**, nunca executa ação operacional. Sem tool de 
 
 ## 9. Segurança, backup e operação (transversal, gate na Fase 9)
 
-- RBAC `admin/operator/viewer/tv` **no backend**; TV só painel. Auditor em cada mutação. SNMPv3; secrets em `/opt/noc/secrets`/`.env` 0600, fora de Git/imagem/log; rotação semestral documentada.
+- RBAC `admin/operator/viewer` **no backend**. Auditor em cada mutação. SNMPv3; secrets em `/opt/noc/secrets`/`.env` 0600, fora de Git/imagem/log; rotação semestral documentada.
 - Headers/CSP/cookies/CORS restrito/rate-limit conforme 20 controles — evidência por controle, `NÃO VERIFICADO` é resultado válido (não declarar conformidade sem prova).
 - Backup: `pg_dump` NOC+Zabbix diário 02:00, cópia **externa criptografada**, retenção 30d; configs semanal; restauração testada mensal (proposta inicial: **RPO ≤24 h, RTO ≤4 h** — confirmar na Fase 0/1).
 - Pipeline `validate → optimize → build`: crítica interrompe tudo, alta interrompe o estágio (`build-orchestrator`), auditoria em paralelo a lint.
@@ -172,8 +171,8 @@ Sistema pronto **somente** com: 12 cenários SPEC-12 evidenciados • cobertura 
 
 ## 12. Próximos passos imediatos (sem escrever código de produção)
 
-1. **Fase 0:** rodar inventário do Anexo A (`lscpu`, `free -h`, `lsblk`, `df -hT`, `docker ps -a`, `ss -lntup`, `mdadm`, `smartctl --scan`) no host-alvo e anexar em `docs/inventario-<data>.txt`. Não alterar nada.
+1. **Fase 0:** rodar inventário do Anexo A (`lscpu`, `free -h`, `lsblk`, `df -hT`, `docker ps -a`, `ss -lntup`, `mdadm`, `smartctl --scan`) no host-alvo e salvar em `inventario-<data>.txt`. Não alterar nada.
 2. **Questionários paralelos:** Digifort (manual SDK 7.4.1 + licença + amostra de câmeras/centrais), SIGAV (contrato/tipos/segredo teste), SIGMON e SICAV (interface/dono).
-3. **Aprovar D1–D10** (§2.1) e RPO/RTO na Fase 1. **Scaffold do monorepo já montado** (2026-12-23): `apps/api` (NestJS + Prisma SPEC-02 + rotas SPEC-03, serviços stub), `apps/web` (Next.js rotas SPEC-07), `packages/contracts`, `infra/compose` validado (`docker compose config` OK) — builds/typechecks e smoke da API (health/panels/OpenAPI) verdes. Compose de produção só na Fase 2, após inventário; migration inicial do Prisma na Fase 5 (`apps/api/prisma/migrations/README.md`).
-4. **Trilha D (paralela, já iniciada):** `apps/mcp-server` criado e registrado no `opencode.json` (`noc`). Na Fase 5, emitir o `NOC_API_TOKEN` viewer e validar as 8 tools contra a API real; nenhuma tool de escrita será adicionada sem nova decisão formal (§7.1).
-5. **Kit de rastreamento de hosts pronto** (2026-12-23, sem executar varredura real): `scripts/inventario-host.sh`, `scripts/descobrir_hosts.py` (CIDR autorizado), `scripts/validar_hosts.py` + `scripts/importar_hosts.py` (dry-run padrão, idempotente), templates Zabbix 7.0 em `infra/config/zabbix/templates/` (**10/10 importados e validados num Zabbix 7.0 descartável**) e runbook em `docs/rastreamento-hosts.md`. Falta apenas: autorizar os CIDRs, preencher `docs/hosts.csv` com os dados reais da Fase 0 e aplicar.
+3. **Aprovar D1–D9** (§2.1) e RPO/RTO na Fase 1. **Scaffold do monorepo já montado** (2026-12-23): `apps/api` (NestJS + Prisma SPEC-02 + rotas SPEC-03, serviços stub), `apps/web` (Next.js rotas SPEC-07), `packages/contracts`, `infra/compose` validado (`docker compose config` OK) — builds/typechecks e smoke da API (health/panels/OpenAPI) verdes. Compose de produção só na Fase 2, após inventário; migration inicial do Prisma na Fase 5 (passo a passo no `README.md`).
+4. **Trilha D (paralela, já iniciada):** `apps/mcp-server` criado e registrado no `opencode.json` (`noc`). Na Fase 5, emitir o `NOC_API_TOKEN` viewer e validar as 7 tools contra a API real; nenhuma tool de escrita será adicionada sem nova decisão formal (§7.1).
+5. **Kit de rastreamento de hosts pronto** (2026-12-23, sem executar varredura real): `scripts/inventario-host.sh`, `scripts/descobrir_hosts.py` (CIDR autorizado), `scripts/validar_hosts.py` + `scripts/importar_hosts.py` (dry-run padrão, idempotente), templates Zabbix 7.0 em `infra/config/zabbix/templates/` (**10/10 importados e validados num Zabbix 7.0 descartável**); fluxo completo no `README.md`. Falta apenas: autorizar os CIDRs, preencher `hosts.csv` com os dados reais da Fase 0 e aplicar.

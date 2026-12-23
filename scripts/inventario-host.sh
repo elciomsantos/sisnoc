@@ -4,10 +4,10 @@
 # comandos que exigem privilegio sao pulados (com nota) se sudo nao-colaborativo falhar.
 #
 # Uso: scripts/inventario-host.sh [arquivo-saida]
-# Padrao: docs/inventario-<AAAA-MM-DD>.txt
+# Padrao: inventario-<AAAA-MM-DD>.txt
 set -u
 
-OUT="${1:-docs/inventario-$(date +%F).txt}"
+OUT="${1:-inventario-$(date +%F).txt}"
 mkdir -p "$(dirname "$OUT")"
 
 {

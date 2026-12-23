@@ -5,7 +5,7 @@ Somente leitura: ICMP (ping) e, em fallback, TCP connect em portas padrao
 (443/80/22). NUNCA usar em redes sem autorizacao explicita da operacao.
 
 Uso:
-  python3 scripts/descobrir_hosts.py 192.168.10.0/24 --out docs/descobertos.csv
+  python3 scripts/descobrir_hosts.py 192.168.10.0/24 --out descobertos.csv
 
 Saida CSV compativel com o template de rastreamento (scripts/validar_hosts.py),
 com tipo/grupo/template em branco para classificacao manual posterior.
@@ -20,6 +20,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from ipaddress import ip_network
+from pathlib import Path
 
 FALLBACK_PORTS = (443, 80, 22)
 COLUMNS = [
@@ -84,7 +85,7 @@ def probe(ip: str, timeout_s: float) -> dict | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cidrs", nargs="+", help="CIDRs autorizados, ex.: 192.168.10.0/24")
-    parser.add_argument("--out", default="docs/descobertos.csv")
+    parser.add_argument("--out", default="descobertos.csv")
     parser.add_argument("--timeout", type=float, default=1.0)
     parser.add_argument("--workers", type=int, default=64)
     args = parser.parse_args()
@@ -105,7 +106,9 @@ def main() -> int:
                 found.append(result)
 
     now = datetime.now(timezone.utc).isoformat()
-    with open(args.out, "w", newline="", encoding="utf-8") as fh:
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=COLUMNS)
         writer.writeheader()
         for item in sorted(found, key=lambda r: r["ip"]):

@@ -8,11 +8,11 @@ rollback = desativar no Zabbix (host.update status=1) manualmente.
 
 Uso:
   # Plano (nao chama a API):
-  python3 scripts/importar_hosts.py docs/hosts.csv
-  python3 scripts/importar_hosts.py docs/hosts.csv --out docs/plano-importacao.json
+  python3 scripts/importar_hosts.py hosts.csv
+  python3 scripts/importar_hosts.py hosts.csv --out plano-importacao.json
 
   # Aplicar (token de servico Zabbix na variavel de ambiente):
-  ZBX_API_TOKEN=... python3 scripts/importar_hosts.py docs/hosts.csv \
+  ZBX_API_TOKEN=... python3 scripts/importar_hosts.py hosts.csv \
       --apply --zabbix-url http://localhost:8080/api_jsonrpc.php
 
 O plano inclui tambem os payloads de equipamento do NOC (Fase 5:
@@ -201,7 +201,9 @@ def main() -> int:
     plan = build_plan(rows)
     rendered = json.dumps(plan, indent=2, ensure_ascii=False)
     if args.out:
-        Path(args.out).write_text(rendered, encoding="utf-8")
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered, encoding="utf-8")
         print(f"Plano gravado em {args.out} ({len(rows)} host(s)).")
     else:
         print(rendered)

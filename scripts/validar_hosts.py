@@ -9,7 +9,7 @@ quando `name`/`ip` estao preenchidos: o importador aplica os padroes por tipo
 abaixo. Erros (exit 1) bloqueiam; avisos apenas orientam a classificacao.
 
 Uso:
-  python3 scripts/validar_hosts.py docs/hosts.csv [--json-out plano.json]
+  python3 scripts/validar_hosts.py hosts.csv [--json-out plano.json]
 """
 from __future__ import annotations
 
