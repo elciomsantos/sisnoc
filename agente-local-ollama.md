@@ -48,24 +48,81 @@ sem busca web (`OLLAMA_NO_CLOUD=true` desliga cloud features do Ollama).
 > Confirmar a licença do artefato escolhido no registro do modelo
 > (Ollama library) antes da produção e registrar no inventário da Fase 0.
 
-## 3. Dimensionamento (validar contra o hardware real da Fase 0)
+## 3. Especificação do servidor para o `qwen3:8b`
 
-Referência atual do host (a confirmar): **8 vCPU / 16 GB RAM**, sem GPU.
-O container do Ollama deve ter teto (acima: 8 GB / 4 CPU) deixando o resto
-para Postgres ×2, Zabbix, Grafana e SO.
+Artefato (Ollama library): **8,19B parâmetros, Q4_K_M, 5,2 GB em disco,
+licença Apache-2.0**, tools + thinking. Toda a conta abaixo parte desses
+5,2 GB — e é por isso que ele roda bem até sem GPU, mas pede teto de RAM
+respeitável quando **coabita** com o stack do SISNOC no mesmo host.
 
-| Cenário do host | Modelo sugerido | Peso aprox. (Q4_K_M) | Observação |
-|---|---|---|---|
-| 8 vCPU / 16 GB, sem GPU (referência) | `qwen3:8b` | ~5 GB | Uso assistido do operador: resposta em dezenas de segundos; contexto 8192 |
-| 8 vCPU / 32 GB, sem GPU | `qwen3:14b` | ~9 GB | Melhor raciocínio; avaliar latência e travar `mem_limit` maior |
-| GPU 8 GB VRAM | `qwen3:8b`/`14b` | ~9 GB (offload parcial) | `--gpus` no compose + `CUDA_VISIBLE_DEVICES` |
-| GPU 16 GB+ VRAM | `qwen3:32b` | ~19 GB (com folga/KV) | Só com VRAM folgada; benchmarking obrigatório |
+### 3.1 Conta de memória (por que 8 GB é o piso do container)
 
-Regras práticas: quantização menor que Q4_K_M degrada tool-calling;
-`num_ctx` grande come RAM de KV-cache — 8192 é o teto inicial aprovado,
-subir só com medição. Benchmark mínimo na Fase 5: tempo do 1º token,
-tok/s, RSS do container sob 5 perguntas-padrão (P1 abertos, saúde do link,
-histórico de equipamento, resumo de plantão, pergunta sem resposta nos dados).
+| Componente | Tamanho |
+|---|---|
+| Pesos Q4_K_M residentes (modelo carregado) | 5,2 GB |
+| KV-cache fp16 @ ctx 4096 (144 KiB/token: 2×36 layers×8 kv-heads×128 dim×2 B) | ~0,6 GB |
+| KV-cache fp16 @ ctx 8192 (nosso teto no Modelfile) | ~1,2 GB |
+| Buffers de computação/overhead do runtime (margem) | ~0,5–1,0 GB |
+| **Total residente estimado @ ctx 8192** | **~6,9–7,4 GB** |
+
+Consequências: `mem_limit` do container de **8 GB é o mínimo operacional**
+(justo; praticamente o ctx 8192 pede folga) e **10–12 GB é o recomendado**
+quando o host comporta. Com `OLLAMA_KV_CACHE_TYPE=q8_0` o KV-cache cai
+~pela metade (≈0,6 GB @8192) à custa de perda pequena de precisão —
+alternativa válida se a RAM apertar, a homologar no benchmark. Swap **não**
+é RAM para o modelo: swap além de uma folga mínima (≤2 GB) significa
+latência de geração desastrosa; trate qualquer uso contínuo de swap como
+subdimensionamento, não como solução.
+
+### 3.2 Cenários de servidor (host x86_64, Ubuntu Server + Docker)
+
+| Perfil | CPU | RAM total (teto do Ollama) | GPU / VRAM | Disco p/ modelos | Contexto | Uso |
+|---|---|---|---|---|---|---|
+| **A — Mínimo/teste** | 4 vCPU c/ AVX2 | 12 GB (cap 6 GB) | — | ≥20 GB SSD (5,2 GB do modelo + imagem + folga) | 4096 | Homologação funcional; resposta lenta (minutos) |
+| **B — Referência atual (8 vCPU/16 GB)** | 8 vCPU modernas | 16 GB (cap **8 GB/4 CPU**, compose atual) | — | ≥20 GB SSD | 4096–8192 | Operador assistido pelo terminal; monitorar RAM/iowait no Zabbix |
+| **C — Recomendado em produção** | 16 vCPU (8c/16t) recentes | **32 GB** (cap 10–12 GB) | — (opcional) | **100 GB NVMe** p/ dados+modelos | 8192 | Folga p/ stack SISNOC + IA; sem contenção |
+| **D — Com GPU (latência baixa)** | 8 vCPU | 32 GB | **12 GB VRAM** (8 GB = mínimo apertado @8192) | 100 GB NVMe | 8192 | Runner autônomo quase em tempo real; exige driver NVIDIA + toolkit |
+
+Notas de plataforma: x86_64 com **AVX2** (instruções dos kernels do
+llama.cpp embutido no Ollama); **largura de banda de memória é o gargalo**
+em CPU — DDR5 dual-channel vale mais que núcleos extras além de ~8.
+GPU é **opcional** neste desenho: sem ela o `qwen3:8b` funciona (perfil B/C);
+com GPU NVIDIA (`--gpus` no compose futuro + `CUDA_VISIBLE_DEVICES`),
+a geração acelera uma ordem de grandeza e abre caminho p/ modelos maiores.
+
+### 3.3 Desempenho esperado (estimativas — benchmarkar na Fase 0/5)
+
+Valores de ordem de grandeza p/ CPU moderna s/ GPU, geração de tokens;
+**não são garantia** — o hardware real da Fase 0 decide:
+
+| CPU dedicado ao Ollama | Geração estimada | Latência típica de resposta do agente* |
+|---|---|---|
+| 4 threads | ~3–6 tok/s | 1–3 min (só homologação) |
+| 8 threads | ~8–15 tok/s | ~20–60 s (operador assistido) |
+| 16 threads | ~15–25 tok/s (retorno diminishing: banda de memória) | ~10–30 s |
+
+\* Prompt de sistema + 1–2 chamadas de tool MCP + resposta de ~300 tokens.
+O modo **thinking** do Qwen3 adiciona tokens invisíveis e latência: para o
+agente de tools, desligá-lo na chamada (config do runner/provider) após
+homologar — é o maior ganho de latência sem trocar o modelo.
+
+### 3.4 Orçamento de coexistência no host de referência (perfil B, 16 GB)
+
+| Consumidor | Teto/orçamento |
+|---|---|
+| SO + Docker (margem) | ~2 GB |
+| Postgres NOC + Postgres Zabbix | ~2 GB cada (SPEC-01 §1.4) |
+| Zabbix server + Grafana + Prometheus/Blackbox | ~2 + 1 + 1 GB |
+| Backend + frontend + nginx + Redis | ~2,5 GB somados |
+| **Ollama + KV-cache** | **cap 8 GB** (compose atual) — residentes ~7 GB @8192 |
+| Folga/swap agressivo | restante (~0,5 GB: **apertado — daí o perfil C recomendado**) |
+
+Verificação obrigatória na Fase 5 (benchmark mínimo): 1º token, tok/s,
+RSS do container e RAM livre do host sob as 5 perguntas-padrão (P1 abertos,
+saúde do link, histórico de equipamento, resumo de plantão, pergunta sem
+resposta nos dados) — com Zabbix coletando CPU/RAM do host ao mesmo tempo.
+Se o host real for o perfil B, o ctx inicial prudente é **4096** (não 8192)
+e o `num_ctx` do Modelfile/`OLLAMA_CONTEXT_LENGTH` acompanha o benchmark.
 
 ## 4. Provisionamento (dois caminhos)
 
