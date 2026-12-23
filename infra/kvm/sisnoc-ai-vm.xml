@@ -1,0 +1,64 @@
+<!-- libvirt: maquina virtual exclusiva do agente de IA (Ollama).
+     Uso apos ajustar vCPU-pin/memoria ao host real (ver agente-local-ollama.md §10):
+       virsh define sisnoc-ai-vm.xml
+       virt-install (import, os-variant ubuntu24.04, cloud-init user-data.yaml)
+       # (seed iso gerado pelo virt-install a partir de infra/kvm/cloud-init/)
+     Rede: bridge do host 'br-ai' (10.77.0.0/24, SEM forwarding/NAT para fora).
+     GPU dedicada (opcional, remove a GPU do host): descomentar o hostdev e
+     bindar a placa no vfio-pci antes com a IOMMU grupos conferidos na Fase 0. -->
+<domain type='kvm'>
+  <name>sisnoc-ai</name>
+  <memory unit='KiB'>12582912</memory>
+  <currentMemory unit='KiB'>12582912</currentMemory>
+  <vcpu placement='static'>8</vcpu>
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <boot dev='hd'/>
+  </os>
+  <cpu mode='host-passthrough' check='none'/>
+  <cputune>
+    <!-- Pinar vCPUs nos 8 threads fisicos escolhidos do host (ajustar topologia real:
+         lscpu -e; reservar nucleos do stack SISNOC/Docker fora deste conjunto). -->
+    <vcpupin vcpu='0' cputin='0'/>
+    <vcpupin vcpu='1' cputin='1'/>
+    <vcpupin vcpu='2' cputin='2'/>
+    <vcpupin vcpu='3' cputin='3'/>
+    <vcpupin vcpu='4' cputin='4'/>
+    <vcpupin vcpu='5' cputin='5'/>
+    <vcpupin vcpu='6' cputin='6'/>
+    <vcpupin vcpu='7' cputin='7'/>
+  </cputune>
+  <devices>
+    <emulator>/usr/bin/qemu-system-x86_64</emulator>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2'/>
+      <source file='/var/lib/libvirt/images/sisnoc-ai.qcow2'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='/var/lib/libvirt/images/sisnoc-ai-seed.iso'/>
+      <target dev='sdb' bus='sata'/>
+      <readonly/>
+    </disk>
+    <interface type='bridge'>
+      <source bridge='br-ai'/>
+      <model type='virtio'/>
+    </interface>
+    <graphics type='none'/>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'>
+      <target type='serial' port='0'/>
+    </console>
+    <memballoon model='virtio'/>
+    <!-- GPU passthrough (opcional): descomentar e ajustar os IDs PCI do host.
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
+      </source>
+    </hostdev>
+    -->
+  </devices>
+</domain>

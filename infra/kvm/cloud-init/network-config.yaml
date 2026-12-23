@@ -1,0 +1,13 @@
+# Rede interna SEM gateway: a VM so fala com o host (10.77.0.1) e com o
+# runner na mesma /24 (10.77.0.20). Sem rota padrao = sem egress por construcao.
+version: 2
+ethernets:
+  id0:
+    match:
+      name: "e*"
+    dhcp4: false
+    addresses:
+      - 10.77.0.10/24
+    routes:
+      - to: 10.77.0.0/24
+        scope: link

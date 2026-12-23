@@ -110,7 +110,10 @@ Sem backend no ar, as tools retornam erro tratável ao agente (sem crash).
 Para rodar o cérebro do agente **dentro do servidor, sem internet** (Ollama
 local na rede `noc-ai` internal, modelo `sisnoc-noc`): ver
 **`agente-local-ollama.md`** (arquitetura, dimensionamento, provisionamento
-air-gap, firewall e critérios de aceite offline).
+air-gap, firewall e critérios de aceite offline). Alternativa com isolamento
+mais forte — **IA em VM KVM dedicada** × SISNOC em Docker, com comparativo,
+sizing do host e artefatos libvirt/cloud-init (`infra/kvm/`) — está na §10
+do mesmo documento.
 
 ## Limites atuais
 

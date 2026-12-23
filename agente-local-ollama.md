@@ -249,3 +249,81 @@ local (Ollama) confinado no servidor. Ordem sugerida: Fase 0 (hardware) →
 Fase 2 (host/container no ar) → Fase 5 (API real p/ as tools) → provisionar
 e homologar o agente (§7) junto da Fase 9 (segurança/backup). Nada disso
 bloqueia o SISNOC: sem o agente, a operação continua pela UI/Grafana.
+
+## 10. Arquitetura alternativa: KVM para a IA × Docker para o sistema
+
+Separar em **duas fronteiras de isolamento no mesmo host físico**: o SISNOC
+continua em Docker (como hoje); a IA roda numa **VM Linux (QEMU/KVM +
+libvirt)** com kernel, disco, rede e ciclo de vida próprios. Artefatos
+prontos: `infra/kvm/sisnoc-ai-vm.xml` e `infra/kvm/cloud-init/`.
+
+### 10.1 Comparativo honesto
+
+| Critério | Docker (desenho atual §1–9) | **KVM (IA) + Docker (SISNOC)** | Servidor físico separado p/ IA |
+|---|---|---|---|
+| Isolamento | Namespaces/cgroups (kernel compartilhado) | **Kernel próprio**: crash/patch da IA não toca o stack | Máximo (hardware próprio) |
+| Noisy-neighbor | Tetos via `mem_limit`/CPU; contenção possível sob pico | **vCPU pinadas + RAM dedicada** (sem overcommit recomendado) | Total |
+| GPU | `--gpus` compartilhável com o host | **Passthrough VFIO** (placa dedicada à VM, desempenho ~nativo) | Nativa |
+| Egress/offline | Rede `internal` do Docker | **Sem rota padrão no guest** + UFW do guest (2 defesas independentes) | Firewall próprio |
+| Snapshot/backup | Volume de modelos (tar) | **Snapshot qcow2 pré-update + rollback em minutos** | Imagem do SO |
+| Overhead | ~0 | Baixo (virtio; kernel+cache do guest ~0,5 GB) | Nenhum |
+| Complexidade operacional | Baixa (1 stack) | **Média-alta**: 2º SO p/ patchar, cloud-init, libvirt, depuração em camada extra | Alta (mais um servidor) |
+| Quando escolher | **Padrão do projeto (MVP)** | Conformidade/isolamento forte, GPU dedicada, contenção observada | Só com hardware sobrando e equipe dedicada |
+
+**Recomendação:** manter Docker como padrão; adotar KVM quando (a) houver
+exigência formal de segregação da IA, (b) a GPU precisar ser exclusiva via
+passthrough, ou (c) o benchmark da Fase 5 mostrar contenção do Ollama sobre
+Zabbix/Postgres no perfil B. KVM não melhora a qualidade do modelo — compra
+isolamento, não inteligência.
+
+### 10.2 Desenho recomendado (quando adotar)
+
+```text
+HOST Ubuntu (KVM/libvirt)
+├── Docker (SISNOC): nginx/frontend/backend/postgres/redis/zabbix/grafana…
+│     └── agent-runner (futuro, §6B) na rede externa 'br-ai' @ 10.77.0.20
+└── VM sisnoc-ai (Ubuntu 24.04 + Ollama systemd, SEM Docker dentro)
+      └── 10.77.0.10:11434 (bind no IP interno; UFW: so .20 e SSH so do host .1)
+Bridge do host: br-ai 10.77.0.1/24 — SEM forwarding/NAT p/ fora.
+Admin: SSH via host (jump) ou `virsh console sisnoc-ai`. Modelos: disco
+qcow2 da VM (snapshot antes de qualquer troca) + Modelfile versionado.
+```
+
+- **Rede:** guest com IP estático na `br-ai` e **sem gateway**
+  (`infra/kvm/cloud-init/network-config.yaml`) — sem rota padrão, o egress
+  nem existe; o UFW do guest é a segunda camada. O runner (container na
+  rede Docker externa que usa a mesma bridge) é o único cliente do 11434.
+- **CPU/RAM:** XML com `host-passthrough`, vCPUs **pinadas** em threads
+  reservados (fora do conjunto do Docker/Zabbix) e memória fixa
+  (12 GiB no template; balloon presente mas sem overcommit planejado).
+- **GPU (opcional):** `hostdev` VFIO comentado no XML — exige GPU dedicada
+  (sai do host), grupos IOMMU conferidos na Fase 0 e driver dentro do guest.
+
+### 10.3 Sizing do host com KVM (soma das duas metades)
+
+O host precisa comportar **os dois** orçamentos (§3) sem disputa:
+
+| Fatia | vCPU / threads | RAM |
+|---|---|---|
+| Host/SO + Docker SISNOC (perfil B/C) | 8 | ~12–16 GB |
+| VM sisnoc-ai (`qwen3:8b` ctx 8192, ~7,4 GB residentes + kernel/cache do guest) | 8 pinadas | **12 GiB** (mínimo absoluto 8 GiB, ctx 4096) |
+| **Host total recomendado p/ KVM** | **16 threads** | **32 GB** (16 GB só comporta o perfil B *sem* KVM confortável) |
+
+Disco: ≥60 GB (qcow2 fino) só p/ a VM, somados aos volumes do stack —
+planejar ≥200 GB SSD no host. Hugepages são opcionais (memória fixa já
+elimina a disputa; hugepages só se o benchmark justificar).
+
+### 10.4 Provisionamento (resumo executável)
+
+1. Host: `apt install qemu-kvm libvirt-daemon-system libvirt-clients bridge-utils virtiofsd`; conferir `/dev/kvm` e grupos IOMMU (`ls /sys/kernel/iommu_groups`); criar a bridge `br-ai` 10.77.0.1/24 **sem** forwarding.
+2. Imagem Ubuntu 24.04 (cloud image oficial) + `virt-install`/`virsh define infra/kvm/sisnoc-ai-vm.xml` com a seed do `infra/kvm/cloud-init/` (usuário `sisnoc`, chave SSH do admin, `qemu-guest-agent`, UFW, override systemd do Ollama já escritos).
+3. Ollama no guest: **com rede na janela de provisionamento** → instalador oficial; **air-gap** → copiar o tarball oficial `ollama-linux-amd64` da staging p/ `/usr/local/lib/ollama` + link em `/usr/local/bin/ollama`, unit systemd do projeto, `systemctl enable --now ollama` (nunca depender de `curl | sh` sem rede).
+4. Modelo: mesmos caminhos 4A/4B, mas **dentro do guest** (`ollama pull qwen3:8b` → `ollama create sisnoc-noc -f Modelfile.sisnoc`); snapshot `virsh snapshot-create-as sisnoc-ai pre-ollama` antes/depois.
+5. Rede Docker: declarar a rede externa da bridge no compose futuro do runner (`external: true`, nome `br-ai`, sub-rede 10.77.0.0/24) e fixar o IP do runner em 10.77.0.20.
+
+### 10.5 Aceitação adicional (somando à §7)
+
+- [ ] De dentro do guest, qualquer tentativa de egress falha (sem rota) **e** o UFW nega o que não for 10.77.0.20→11434 / 10.77.0.1→22.
+- [ ] Derrubar/resetar a VM (`virsh destroy` + start) não afeta containers do SISNOC; remover o Ollama idem.
+- [ ] Snapshot criado e restaurado (rollback de modelo/update em minutos).
+- [ ] Benchmark lado a lado (docker × KVM, mesmas 5 perguntas): delta de latência registrado — se a contenção sumir, o KVM se paga; se não, documentar e manter Docker.

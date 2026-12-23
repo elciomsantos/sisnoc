@@ -1,0 +1,44 @@
+#cloud-config
+# Guest sisnoc-ai: Ubuntu Server + Ollama nativo (systemd), sem egress.
+# Gerar a seed ISO na criacao (virt-install --cloud-init) a partir desta pasta.
+hostname: sisnoc-ai
+manage_etc_hosts: true
+ssh_pwauth: false
+disable_root: true
+users:
+  - name: sisnoc
+    sudo: ALL=(ALL) ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - "ssh-ed25519 AAAA_SUBSTITUIR_PELA_CHAVE_ADMIN"
+packages:
+  - qemu-guest-agent
+  - ufw
+package_update: false
+package_upgrade: false
+write_files:
+  - path: /etc/systemd/system/ollama.service.d/override.conf
+    permissions: "0644"
+    content: |
+      [Service]
+      # Bind no IP interno da VM (nunca 0.0.0.0 exposto): so a rede br-ai alcanca.
+      Environment="OLLAMA_HOST=10.77.0.10:11434"
+      Environment="OLLAMA_NO_CLOUD=true"
+      Environment="OLLAMA_MAX_LOADED_MODELS=1"
+      Environment="OLLAMA_NUM_PARALLEL=2"
+      Environment="OLLAMA_KEEP_ALIVE=10m"
+      Environment="OLLAMA_CONTEXT_LENGTH=8192"
+      Environment="OLLAMA_NOHISTORY=1"
+runcmd:
+  - systemctl enable --now qemu-guest-agent
+  # Guest sem rota padrao (network-config): estas regras sao defesa extra.
+  - ufw default deny incoming
+  - ufw default deny outgoing
+  - ufw allow from 10.77.0.1 to any port 22 proto tcp comment "admin via host"
+  - ufw allow from 10.77.0.20 to any port 11434 proto tcp comment "runner MCP"
+  - ufw --force enable
+  # Instalacao do Ollama: caminho A (janela com rede) usa o instalador oficial;
+  # caminho B (air-gap) copia o tarball ollama-linux-amd64 da staging para
+  # /usr/local/lib/ollama + /usr/local/bin/ollama e instala a unit do projeto
+  # (ver agente-local-ollama.md §10.4). Nao deixar o install.sh rodar sem rede.
+  - [echo, "cloud-init concluido: provisionar Ollama+modelo (agente-local-ollama.md §10.4)"]
