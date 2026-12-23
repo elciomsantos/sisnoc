@@ -28,7 +28,7 @@ export class EquipmentController {
   }
 
   @Get(":id")
-  getById(@Param("id") id: string): never {
+  getById(@Param("id") id: string) {
     return this.equipmentService.getById(id);
   }
 
@@ -51,15 +51,15 @@ export class EquipmentController {
   }
 
   @Get(":id/status")
-  getStatus(@Param("id") id: string): never {
+  getStatus(@Param("id") id: string) {
     return this.equipmentService.getStatus(id);
   }
 
   @Get(":id/events")
   listEvents(
-    @Param("id") _id: string,
+    @Param("id") id: string,
     @Query() query: PaginationDto,
   ) {
-    return this.equipmentService.listEvents(query);
+    return this.equipmentService.listEvents(id, query);
   }
 }

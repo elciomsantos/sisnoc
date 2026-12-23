@@ -1,4 +1,5 @@
 import { IsIn, IsOptional, IsString, IsUUID } from "class-validator";
+// IsOptional usado no comentario de resolve (close tem DTO proprio, obrigatorio).
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { SEVERITIES } from "@noc/contracts";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
@@ -51,7 +52,8 @@ export class CreateIncidentDto {
 }
 
 export class IncidentCommentDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: "Comentario opcional (obrigatorio apenas no close)" })
+  @IsOptional()
   @IsString()
-  comment!: string;
+  comment?: string;
 }

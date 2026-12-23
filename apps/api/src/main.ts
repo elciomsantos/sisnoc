@@ -38,6 +38,7 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup("api/docs", app, document);
 
   const port = config.get<number>("port") ?? 3000;
+  app.enableShutdownHooks();
   await app.listen(port);
 }
 

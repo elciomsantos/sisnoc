@@ -2,13 +2,14 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
-import { RolesGuard } from "../../common/guards/roles.guard";
+import { Roles, RolesGuard } from "../../common/guards/roles.guard";
 import { EventListQueryDto, IngestEventDto } from "./dto/event.dto";
 import { EventsService } from "./events.service";
 
@@ -24,9 +25,10 @@ export class EventsController {
   }
 
   @Post("ingest")
-  ingest(@Body() dto: IngestEventDto): never {
-    void dto;
-    return this.eventsService.ingest();
+  @HttpCode(200)
+  @Roles("admin", "operator")
+  ingest(@Body() dto: IngestEventDto) {
+    return this.eventsService.ingest(dto);
   }
 }
 

@@ -5,6 +5,7 @@ import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./infra/database/prisma.module";
 import { QueueModule } from "./infra/queue/queue.module";
 import { RedisModule } from "./infra/redis/redis.module";
+import { SecurityModule } from "./common/security/security.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { EquipmentModule } from "./modules/equipment/equipment.module";
@@ -22,6 +23,7 @@ import { UsersModule } from "./modules/users/users.module";
     PrismaModule,
     RedisModule,
     QueueModule,
+    SecurityModule,
     HealthModule,
     AuthModule,
     UsersModule,

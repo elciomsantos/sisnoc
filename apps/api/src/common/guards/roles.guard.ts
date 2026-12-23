@@ -1,20 +1,21 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   SetMetadata,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { RoleName } from "@noc/contracts";
+import type { Request } from "express";
 
 export const ROLES_KEY = "roles";
 export const Roles = (...roles: RoleName[]): MethodDecorator & ClassDecorator =>
   SetMetadata(ROLES_KEY, roles);
 
 /**
- * STUB do scaffold — NAO usar como controle de seguranca em producao.
- * TODO(Fase 5, SPEC-09): comparar `request.user.role` (do JwtAuthGuard real)
- * com os papeis exigidos via @Roles(...); backend e a fonte de verdade do RBAC.
+ * RBAC no backend (SPEC-09): o papel vem do token verificado pelo
+ * JwtAuthGuard — o cliente nunca declara papel.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -25,7 +26,14 @@ export class RolesGuard implements CanActivate {
       ROLES_KEY,
       [context.getHandler(), context.getClass()],
     );
-    void required;
+    if (!required || required.length === 0) {
+      return true;
+    }
+    const request = context.switchToHttp().getRequest<Request>();
+    const role = request.user?.role;
+    if (!role || !required.includes(role)) {
+      throw new ForbiddenException("Papel sem permissao para esta operacao.");
+    }
     return true;
   }
 }

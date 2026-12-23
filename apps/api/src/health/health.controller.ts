@@ -8,9 +8,9 @@ import { RedisService } from "../infra/redis/redis.service";
 type CheckStatus = "ok" | "down" | "not_configured";
 
 /**
- * Liveness x readiness (decisao D7 do plano):
- * ready so falha (503) se dependencia obrigatoria (PostgreSQL) estiver fora;
- * Redis/Zabbix/SIGAV aparecem como `degraded` no corpo.
+ * Liveness x readiness (decisao D6 do plano):
+ * ready falha (503) se dependencia obrigatoria configurada estiver fora
+ * (PostgreSQL sempre; Redis quando REDIS_URL definido — producao).
  */
 @ApiTags("health")
 @Controller("health")
@@ -43,23 +43,18 @@ export class HealthController {
       }
     }
 
-    const redisStatus = this.redis.getStatus();
-    const checks = {
-      database,
-      redis: redisStatus.connected
+    const redisConfigured = this.redis.isConfigured();
+    const redisPing = redisConfigured ? await this.redis.ping() : false;
+    const redis: CheckStatus = !redisConfigured
+      ? "not_configured"
+      : redisPing
         ? "ok"
-        : redisStatus.configured
-          ? "degraded"
-          : "not_configured",
-    };
+        : "down";
 
-    const notReady = database === "down";
+    const notReady = database === "down" || redis === "down";
     const body = {
       status: notReady ? "not_ready" : "ready",
-      checks,
-      ...(checks.redis === "degraded" || checks.redis === "not_configured"
-        ? { degraded: [checks.redis === "degraded" ? "redis" : "redis"] }
-        : {}),
+      checks: { database, redis },
       timestamp: new Date().toISOString(),
     };
 

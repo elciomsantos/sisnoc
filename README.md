@@ -27,6 +27,15 @@ specs/  docs/modelos/   Especificações-base do projeto
 Prisma 6, Next.js 15 + React 19, Tailwind 3, TypeScript 5.7, PostgreSQL 16,
 Redis 7 + BullMQ, Zabbix 7.0, Grafana 11.5, Prometheus/Blackbox restritos.
 
+**Status Fase 5 (núcleo implementado e testado 21/21 no smoke):**
+migrations iniciais da SPEC-02 aplicadas, autenticação real (argon2id +
+JWT RS256 com refresh/rotação e revogação via Redis), guards de RBAC no
+backend, ingestão idempotente de eventos com dedup de incidentes
+(janela 5 min), transições de incidentes com histórico + auditoria,
+paineis e métricas agregados do banco, health com checks reais.
+Ainda stub/503: mutações manuais de equipamento, notificações (Fase 7),
+filas BullMQ (Fase 7).
+
 ## Desenvolvimento local
 
 ```bash
@@ -38,18 +47,30 @@ pnpm --filter @noc/api start:dev     # API :3000 (health sem banco; ready report
 pnpm --filter @noc/web dev           # Web :3001 (terminal separado)
 ```
 
-Serviços da API são **stubs da Fase 5** (listas vazias no formato da SPEC-03,
-mutações retornam 503 com TODO) — health, validação, erro padronizado e
-OpenAPI já funcionam. Regras reais (auth JWT RS256, ingestão idempotente,
-dedup, transições) são a Fase 5 do plano.
+## Banco de desenvolvimento + smoke da Fase 5
 
-## Banco de dados (migration inicial — Fase 5)
+Postgres/Redis dev em portas altas (não conflitam com outros projetos):
 
-A migration ainda não foi gerada (não há banco residente). Quando subir o
-`noc-postgres` do compose: `pnpm --filter @noc/api prisma migrate dev --name init`,
-adicionar `CREATE EXTENSION IF NOT EXISTS "pgcrypto";` e `"pg_trgm";` no SQL
-gerado, revisar índices/uniques contra a SPEC-02 e commitar. Nunca aplicar em
-produção sem dump prévio + rollback documentado.
+```bash
+docker run -d --name noc-dev-pg    -e POSTGRES_DB=noc -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=devpass -p 127.0.0.1:55432:5432 postgres:16-alpine
+docker run -d --name noc-dev-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+
+export DATABASE_URL="postgresql://postgres:devpass@127.0.0.1:55432/noc"
+pnpm --filter @noc/api exec prisma migrate deploy      # aplica migrations (SPEC-02)
+DATABASE_URL=$DATABASE_URL pnpm --filter @noc/api exec prisma generate
+DATABASE_URL=$DATABASE_URL SEED_DEMO=true pnpm --filter @noc/api exec ts-node prisma/seed.ts
+
+DATABASE_URL=$DATABASE_URL REDIS_URL="redis://127.0.0.1:56379/0" \
+  pnpm --filter @noc/api start:dev
+python3 scripts/smoke_api.py http://127.0.0.1:3000     # 21 checks e2e (auth, ingest idempotente, dedup, transições, RBAC, painéis)
+```
+
+Senhas do seed são de DEV (`sisnoc-*-dev`) — em produção defina
+`SEED_ADMIN_PASSWORD`/`SEED_OPERATOR_PASSWORD`/`SEED_VIEWER_PASSWORD` e
+nunca rode o seed com defaults. JWT: em produção defina
+`NOC_JWT_PRIVATE_KEY_PATH`/`NOC_JWT_PUBLIC_KEY_PATH` (sem elas, a API
+recusa subir em produção; em dev usa par efêmero).
 
 ## Infraestrutura
 
