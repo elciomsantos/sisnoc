@@ -1,0 +1,76 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 20e4a460dfb146308e1fb2f8f1f69c1c
+    name: NOC/Network
+  templates:
+  - uuid: aa214c26d59047f094810bc5572e43c3
+    template: NOC Switch SNMP
+    name: NOC Switch SNMP
+    groups:
+    - name: NOC/Network
+    macros:
+    - macro: '{$SNMP_IFINDEX}'
+      value: '1'
+      description: 'Interface monitorada por host (Fase 3: discovery por ifIndex)'
+    items:
+    - uuid: 2256f2fd97eb4f929f7f67eef4e56a99
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 30s
+      history: 90d
+      triggers:
+      - uuid: e244e70e8fb44e98bd754ee43315a7c6
+        expression: '{NOC Switch SNMP:icmpping.max(3m)}=0'
+        priority: DISASTER
+        name: Switch indisponivel (ICMP)
+    - uuid: a3128c49243e4e32b55c0ad38083a1a7
+      name: Interface operational status
+      type: SNMP_AGENT
+      key: snmp.get[ifOperStatus]
+      snmp_oid: 1.3.6.1.2.1.2.2.1.8.[{$SNMP_IFINDEX}]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 5378c20fe9ed4c75bd9c80884602ed29
+        expression: '{NOC Switch SNMP:snmp.get[ifOperStatus].last()}<>1'
+        priority: HIGH
+        name: Interface down (ifOperStatus != 1)
+    - uuid: 36a62f29edaa4731a2f044f5a6491e21
+      name: Interface input octets
+      type: SNMP_AGENT
+      key: snmp.get[ifInOctets]
+      snmp_oid: 1.3.6.1.2.1.2.2.1.10.[{$SNMP_IFINDEX}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: fe5b0a7e63df4dbaa442d03b918ec2e1
+      name: Interface output octets
+      type: SNMP_AGENT
+      key: snmp.get[ifOutOctets]
+      snmp_oid: 1.3.6.1.2.1.2.2.1.16.[{$SNMP_IFINDEX}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: 77bd2c0377074b5a91fb25d8d026a32f
+      name: Interface input errors
+      type: SNMP_AGENT
+      key: snmp.get[ifInErrors]
+      snmp_oid: 1.3.6.1.2.1.2.2.1.14.[{$SNMP_IFINDEX}]
+      delay: 1m
+      history: 90d
+    - uuid: b4785701c717484885a804976471e118
+      name: Interface output discards
+      type: SNMP_AGENT
+      key: snmp.get[ifOutDiscards]
+      snmp_oid: 1.3.6.1.2.1.2.2.1.17.[{$SNMP_IFINDEX}]
+      delay: 1m
+      history: 90d
+    - uuid: ab132f4d617b4eb5a47bc8d53e42b6c2
+      name: Switch uptime (sysUpTime)
+      type: SNMP_AGENT
+      key: snmp.get[sysUpTime]
+      snmp_oid: 1.3.6.1.2.1.1.3.0
+      delay: 1m
+      history: 90d

@@ -1,0 +1,19 @@
+{
+  "name": "noc-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma NOC — monorepo (api NestJS, web Next.js, mcp-server, contracts). Ver plano-detalhado-implementacao-noc.md.",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "build": "pnpm --filter @noc/contracts build && pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "pnpm --filter @noc/contracts build && pnpm -r typecheck",
+    "dev:api": "pnpm --filter @noc/api start:dev",
+    "dev:web": "pnpm --filter @noc/web dev",
+    "db:generate": "pnpm --filter @noc/api prisma:generate",
+    "infra:config": "docker compose --env-file infra/compose/.env.example -f infra/compose/docker-compose.yml config -q"
+  }
+}

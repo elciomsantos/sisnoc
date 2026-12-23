@@ -1,0 +1,113 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "lsp": true,
+  "mcp": {
+    "timeout": {
+      "startup": 60000
+    },
+    "servers": {
+      "filesystem": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "/home/corvo/projects"
+        ]
+      },
+      "fetch": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "uvx",
+          "--from",
+          "mcp-server-fetch",
+          "--with",
+          "mcp<2",
+          "mcp-server-fetch"
+        ]
+      },
+      "github": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-github"
+        ],
+        "environment": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+        }
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      },
+      "openrouter": {
+        "type": "remote",
+        "protocol": "legacy",
+        "oauth": false,
+        "url": "https://mcp.openrouter.ai/mcp",
+        "headers": {
+          "Authorization": "Bearer {env:OPENROUTER_API_KEY}"
+        }
+      },
+      "git": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "uvx",
+          "--from",
+          "mcp-server-git",
+          "--with",
+          "mcp<2",
+          "mcp-server-git"
+        ]
+      },
+      "sequential-thinking": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-sequential-thinking"
+        ]
+      },
+      "docker": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "npx",
+          "-y",
+          "mcp-docker-server"
+        ]
+      },
+      "noc": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "node",
+          "/home/corvo/projects/noc/apps/mcp-server/dist/index.js"
+        ],
+        "environment": {
+          "NOC_API_BASE_URL": "{env:NOC_API_BASE_URL}",
+          "NOC_API_TOKEN": "{env:NOC_API_TOKEN}",
+          "NOC_API_TIMEOUT_MS": "{env:NOC_API_TIMEOUT_MS}"
+        }
+      },
+      "playwright": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest",
+          "--browser",
+          "chromium",
+          "--headless"
+        ]
+      }
+    }
+  }
+}

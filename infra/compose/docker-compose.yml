@@ -1,0 +1,149 @@
+# Plataforma NOC — Docker Compose (SPEC-01 de modelos/modelos.md).
+# Layout de producao esperado: /opt/noc/{compose,config,data,logs,backups,secrets} + .env (0600).
+# - Apenas nginx publica portas no host (80/443). Bancos/Redis/Zabbix nao publicam.
+# - Credenciais SOMENTE via .env (ver .env.example) — nunca valores reais aqui.
+# - TODO(Fase 1): pinar tags de imagem homologadas (nada de :latest em producao).
+#   Tags abaixo sao referencias de scaffold da familia indicada nas specs.
+name: noc
+
+services:
+  nginx:
+    image: nginx:1.27-alpine # TODO Fase 1: pin homologado
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ../config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../config/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - noc-frontend
+      - noc-backend
+      - grafana
+      - zabbix-web
+    networks: [noc-edge]
+
+  noc-frontend:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NOC_PUBLIC_URL:-https://noc.exemplo.local}/api/v1
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - noc-backend
+    networks: [noc-edge, noc-app]
+
+  noc-backend:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: ${NOC_APP_ENV:-production}
+      PORT: "3000"
+      CORS_ORIGIN: ${NOC_PUBLIC_URL:-https://noc.exemplo.local}
+      DATABASE_URL: postgresql://${NOC_PG_USER:-noc_app}:${NOC_PG_PASSWORD:?defina NOC_PG_PASSWORD no .env}@noc-postgres:5432/${NOC_PG_DB:-noc}?schema=public
+      REDIS_URL: ${NOC_REDIS_URL:-redis://noc-redis:6379/0}
+      ZBX_API_URL: ${ZBX_API_URL:-http://zabbix-web/api_jsonrpc.php}
+      ZBX_API_USER: ${ZBX_API_USER:-svc-noc-api}
+      ZBX_API_PASSWORD: ${ZBX_API_PASSWORD:?defina ZBX_API_PASSWORD no .env}
+      SIGAV_BASE_URL: ${SIGAV_BASE_URL:-}
+      SIGAV_API_TOKEN: ${SIGAV_API_TOKEN:-}
+      SIGAV_WEBHOOK_SECRET: ${SIGAV_WEBHOOK_SECRET:-}
+    depends_on:
+      - noc-postgres
+      - noc-redis
+    networks: [noc-app, noc-mon, noc-agents]
+
+  noc-postgres:
+    image: postgres:16-alpine # TODO Fase 1: pin homologado
+    environment:
+      POSTGRES_DB: ${NOC_PG_DB:-noc}
+      POSTGRES_USER: ${NOC_PG_USER:-noc_app}
+      POSTGRES_PASSWORD: ${NOC_PG_PASSWORD:?defina NOC_PG_PASSWORD no .env}
+    volumes:
+      - ${NOC_DATA_DIR:-/opt/noc/data}/noc-postgres:/var/lib/postgresql/data
+    networks: [noc-app]
+
+  noc-redis:
+    image: redis:7-alpine # TODO Fase 1: pin + auth/TLS (SPEC-09)
+    command: ["redis-server", "--maxmemory", "384mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes:
+      - ${NOC_DATA_DIR:-/opt/noc/data}/redis:/data
+    networks: [noc-app]
+
+  zabbix-db:
+    image: postgres:16-alpine # TODO Fase 1: pin homologado (instancia separada do NOC)
+    environment:
+      POSTGRES_DB: ${ZBX_DB_NAME:-zabbix}
+      POSTGRES_USER: ${ZBX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD:?defina ZBX_DB_PASSWORD no .env}
+    volumes:
+      - ${NOC_DATA_DIR:-/opt/noc/data}/zabbix-db:/var/lib/postgresql/data
+    networks: [noc-mon]
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:7.0-alpine-latest # TODO Fase 1: pin LTS homologado (patch exato)
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_DB: ${ZBX_DB_NAME:-zabbix}
+      POSTGRES_USER: ${ZBX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD:?defina ZBX_DB_PASSWORD no .env}
+      ZBX_SERVER_NAME: ${ZBX_SERVER_NAME:-NOC-ZBX}
+    depends_on:
+      - zabbix-db
+    networks: [noc-mon, noc-agents]
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:7.0-alpine # TODO Fase 1: pin LTS homologado
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_DB: ${ZBX_DB_NAME:-zabbix}
+      POSTGRES_USER: ${ZBX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD:?defina ZBX_DB_PASSWORD no .env}
+      ZBX_SERVER_HOST: zabbix-server
+      PHP_TZ: America/Sao_Paulo
+    depends_on:
+      - zabbix-db
+      - zabbix-server
+    networks: [noc-mon]
+
+  grafana:
+    image: grafana/grafana:11.5.3 # TODO Fase 1: pin homologado; banco SQLite em volume (decisao D3)
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_PASSWORD:?defina GF_PASSWORD no .env}
+      GF_SERVER_ROOT_URL: ${NOC_PUBLIC_URL:-https://noc.exemplo.local}/grafana/
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${NOC_DATA_DIR:-/opt/noc/data}/grafana:/var/lib/grafana
+    depends_on:
+      - zabbix-server
+    networks: [noc-edge, noc-app, noc-mon]
+
+  prometheus:
+    image: prom/prometheus:v2.54.1 # TODO Fase 1: pin homologado (uso restrito, SPEC-05 §5.4)
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=${PROM_RETENTION:-30d}
+    volumes:
+      - ../config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${NOC_DATA_DIR:-/opt/noc/data}/prometheus:/prometheus
+    networks: [noc-mon]
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0 # TODO Fase 1: pin homologado
+    command: ["--config.file=/etc/blackbox/blackbox.yml", "--web.listen-address=${BLACKBOX_LISTEN:-:9115}"]
+    volumes:
+      - ../config/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks: [noc-mon, noc-agents]
+
+networks:
+  noc-edge:
+  noc-app:
+    internal: true
+  noc-mon:
+    internal: true
+  noc-agents:
+    internal: true

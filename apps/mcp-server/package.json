@@ -1,0 +1,25 @@
+{
+  "name": "@noc/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servidor MCP somente-leitura da plataforma NOC para agentes de AI (tools noc_* sobre a API /api/v1).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}

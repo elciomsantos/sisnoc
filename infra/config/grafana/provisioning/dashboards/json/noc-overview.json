@@ -1,0 +1,21 @@
+{
+  "title": "NOC — Visao Geral (scaffold)",
+  "uid": "noc-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "tags": ["noc", "scaffold"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Scaffold Fase 8",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 4 },
+      "options": {
+        "mode": "markdown",
+        "content": "Dashboard provisionado (SPEC-06). Os 8 dashboards obrigatorios (servidores, rede, seguranca, links, bancos, RAID, incidentes) sao construidos na Fase 8 a partir dos dados reais do Zabbix/Postgres."
+      }
+    }
+  ]
+}

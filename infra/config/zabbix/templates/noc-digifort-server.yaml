@@ -1,0 +1,64 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 1e52a6ad9f104ad1b99f8efa7d0011ca
+    name: NOC/Security
+  templates:
+  - uuid: 48448f457ef247a1a35a7e241ae75d2b
+    template: NOC Digifort Server
+    name: NOC Digifort Server
+    description: Servidor Digifort 7.4.1 (cameras OU centrais de alarme — um host por servidor, homologacao separada Fase 4). Checks de host/agent/HTTP apenas; estado por camera/alarme via API apos homologacao.
+    groups:
+    - name: NOC/Security
+    macros:
+    - macro: '{$DIGIFORT_HTTP_PORT}'
+      value: '80'
+      description: Porta HTTP do servico Digifort neste host (confirmar Fase 0/4)
+    items:
+    - uuid: 792c758eea9e43238ebe96b314a54cb0
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 30s
+      history: 90d
+      triggers:
+      - uuid: 08ff5e4f045e4dc6a613e7e00e4f65ef
+        expression: '{NOC Digifort Server:icmpping.max(3m)}=0'
+        priority: DISASTER
+        name: Servidor Digifort sem ICMP (3m)
+    - uuid: 22d6c4ead0344b45a83533cbda4c71c2
+      name: Zabbix agent ping
+      type: ZABBIX_PASSIVE
+      key: agent.ping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: f2162bf23d2f4633a05b944dc2add738
+        expression: '{NOC Digifort Server:agent.ping.last()}=0'
+        priority: DISASTER
+        name: Servidor Digifort indisponivel (agent ping)
+    - uuid: 040867db925a451abc330c696c8c9d43
+      name: CPU utilization (avg1m)
+      type: ZABBIX_PASSIVE
+      key: system.cpu.util[proc,avg1m]
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: aafb2397c5744cbf96993e03b7787374
+      name: Memory utilization
+      type: ZABBIX_PASSIVE
+      key: vm.memory.utilization
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: 11a484c3bde248079244f3ecf79f237f
+      name: HTTP service (Digifort)
+      type: SIMPLE
+      key: net.tcp.service[http,{$DIGIFORT_HTTP_PORT}]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 7dbf78d89037479c9e3bc93e05c53732
+        expression: '{NOC Digifort Server:net.tcp.service[http,{$DIGIFORT_HTTP_PORT}].last()}=0'
+        priority: HIGH
+        name: Servico Digifort HTTP indisponivel

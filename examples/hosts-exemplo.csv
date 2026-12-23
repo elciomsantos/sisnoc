@@ -1,0 +1,8 @@
+name,hostname,ip,type,zabbix_group,zabbix_template,location,source,external_ref,notes
+srv-digifort-cameras-01,digifort-cam01.exemplo.local,192.0.2.11,digifort-camera-server,,,datacenter-1,agent,,EXEMPLO - servidor Digifort das cameras (substituir)
+srv-digifort-alarmes-01,digifort-alarm01.exemplo.local,192.0.2.12,digifort-alarm-server,,,datacenter-1,agent,,EXEMPLO - servidor Digifort das centrais de alarme
+srv-infra-01,infra01.exemplo.local,192.0.2.20,server-linux,,,datacenter-1,agent,,EXEMPLO
+sw-acesso-01,sw01.exemplo.local,198.51.100.21,switch,,,predio-a,snmp,,EXEMPLO
+cam-portaria-01,,192.0.2.101,camera,,,portaria,icmp,DIGIFORT-CAM-001,EXEMPLO - codigo Digifort no external_ref
+dvr-estacionamento-01,,192.0.2.102,dvr,,,estacionamento,icmp,,EXEMPLO
+link-principal-01,,198.51.100.1,link,,,borda,icmp,,EXEMPLO - gateway do link principal

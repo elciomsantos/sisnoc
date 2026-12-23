@@ -1,0 +1,45 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 4b006654a258430d86d274e35259a5cc
+    name: NOC/Databases
+  templates:
+  - uuid: e39d8039fc334c48b69a3a68c2f2d098
+    template: NOC Database
+    name: NOC Database
+    description: Disponibilidade TCP do SGBD + agent. Metricas internas (conexoes/espaco/replicacao) via ODBC/UserParameter por SGBD na Fase 3, com usuario somente-leitura.
+    groups:
+    - name: NOC/Databases
+    macros:
+    - macro: '{$DB_PORT}'
+      value: '5432'
+      description: Porta do SGBD neste host (PostgreSQL 5432; ajustar por SGBD)
+    items:
+    - uuid: b58179b349fa4744849b9abf996413dd
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 30s
+      history: 90d
+    - uuid: 4e1e772b063540a58a4281780c094f2b
+      name: Zabbix agent ping
+      type: ZABBIX_PASSIVE
+      key: agent.ping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 863064e742094d4dbc9f256f9366629b
+        expression: '{NOC Database:agent.ping.last()}=0'
+        priority: HIGH
+        name: Host do SGBD indisponivel (agent ping)
+    - uuid: 1ba0c8fe59054884b94398614084860e
+      name: TCP service (SGBD)
+      type: SIMPLE
+      key: net.tcp.service[tcp,{$DB_PORT}]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 8825944ecac849fc95a91b92dfdfc098
+        expression: '{NOC Database:net.tcp.service[tcp,{$DB_PORT}].last()}=0'
+        priority: DISASTER
+        name: SGBD indisponivel (TCP)

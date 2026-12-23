@@ -1,0 +1,25 @@
+# Prometheus restrito (SPEC-05 §5.4): SOMENTE endpoints /metrics de aplicacoes.
+# Nao duplicar CPU/RAM/disco de servidores — isso e do Zabbix.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  # TODO(Fase 6/8): endpoint /metrics do backend (prom-client) — SPEC-08 §8.2.
+  - job_name: "noc-backend"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["noc-backend:3000"]
+
+  - job_name: "blackbox"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - "https://noc.exemplo.local/health/ready" # TODO Fase 1: dominio real
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: blackbox:9115

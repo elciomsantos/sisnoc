@@ -1,0 +1,12 @@
+apiVersion: 1
+providers:
+  - name: noc
+    orgId: 1
+    folder: NOC
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
+      foldersFromFilesStructure: true

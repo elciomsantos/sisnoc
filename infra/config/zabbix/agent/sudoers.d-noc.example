@@ -1,0 +1,7 @@
+# Exemplo — instalar como /etc/sudoers.d/zabbix-noc (0440, validado com `visudo -c`).
+# Menor privilegio: o usuario zabbix so executa os 4 scripts de leitura do NOC,
+# sem shell e sem argumentos arbitrarios alem dos previstos em noc-userparameters.conf.
+# Ajustar o caminho/usuario conforme o host (Fase 3). NUNCA liberar comandos gerais.
+
+Defaults:zabbix !requiretty
+zabbix ALL=(root) NOPASSWD: /usr/local/bin/noc-mdraid.sh, /usr/local/bin/noc-smart.sh, /usr/local/bin/noc-raid-hw.sh, /usr/local/bin/noc-docker.sh

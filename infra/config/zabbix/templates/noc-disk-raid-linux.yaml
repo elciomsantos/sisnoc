@@ -1,0 +1,54 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 8811967c4b734507a20c2857e7c09a31
+    name: NOC/Servers
+  templates:
+  - uuid: 9bcc46e4d8d242419d9c014a42c66e1c
+    template: NOC Disk RAID Linux
+    name: NOC Disk RAID Linux
+    description: Requer UserParameters somente-leitura de infra/config/zabbix/agent/ (noc-mdraid.sh, noc-smart.sh, noc-raid-hw.sh). Nenhuma acao corretiva automatica.
+    groups:
+    - name: NOC/Servers
+    items:
+    - uuid: fbc784cab11641e2828ccfedbfad67fa
+      name: Disk usage / (pused)
+      type: ZABBIX_PASSIVE
+      key: vfs.fs.size[/,pused]
+      delay: 5m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: 9b7905208e2d4439b434b469a6debda5
+        expression: '{NOC Disk RAID Linux:vfs.fs.size[/,pused].last()}>=95'
+        priority: DISASTER
+        name: Disco / acima de 95%
+    - uuid: a25e59d3c7ea468199d3d83870a08fc9
+      name: md RAID degradado (1=sim)
+      type: ZABBIX_PASSIVE
+      key: noc.mdraid.degraded
+      delay: 5m
+      history: 180d
+      triggers:
+      - uuid: 7fb05cdd948745a9874990d5a391b2bc
+        expression: '{NOC Disk RAID Linux:noc.mdraid.degraded.last()}=1'
+        priority: DISASTER
+        name: RAID mdadm degradado
+    - uuid: adda079f1d854b63ba79e5c8caff6e1d
+      name: Disco SMART falhando (1=sim)
+      type: ZABBIX_PASSIVE
+      key: noc.smart.failing
+      delay: 10m
+      history: 180d
+      triggers:
+      - uuid: 116e8e3b00fd428386631893ef46e61d
+        expression: '{NOC Disk RAID Linux:noc.smart.failing.last()}=1'
+        priority: HIGH
+        name: SMART indica falha de disco
+    - uuid: bedc918084454f9da2d04d4cd91b3d90
+      name: RAID de hardware (status OEM)
+      type: ZABBIX_PASSIVE
+      key: noc.raid.hw.status
+      delay: 10m
+      history: 90d
+      value_type: TEXT

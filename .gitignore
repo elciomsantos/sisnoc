@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+*.log
+coverage/
+.turbo/
+# Dados reais de rastreamento (rede interna) — nunca versionar
+docs/hosts.csv
+docs/descobertos.csv
+docs/plano-importacao.json
+docs/inventario-*.txt
+__pycache__/
+*.pyc

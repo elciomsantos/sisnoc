@@ -1,0 +1,72 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 16f876f2bbc6429d9eeb3451fb34785b
+    name: NOC/Links
+  templates:
+  - uuid: bbe7627b0b1a444caa6b9cf4afb03b3e
+    template: NOC Link
+    name: NOC Link
+    description: 'Por link de internet: 2+ destinos de referencia (SPEC-05 §7.3). Ajustar macros na Fase 0/3 com os destinos reais.'
+    groups:
+    - name: NOC/Links
+    macros:
+    - macro: '{$LINK_REF1}'
+      value: 192.0.2.1
+      description: Destino de referencia 1 (substituir por IP real na Fase 0)
+    - macro: '{$LINK_REF2}'
+      value: 198.51.100.1
+      description: Destino de referencia 2 (substituir por IP real na Fase 0)
+    - macro: '{$LINK_DNS_NAME}'
+      value: noc.exemplo.local
+      description: Nome para teste DNS (substituir na Fase 0)
+    items:
+    - uuid: b31636ba5c654e7189371f5b75c43138
+      name: Perda de pacotes ref1
+      type: SIMPLE
+      key: icmppingloss[{$LINK_REF1}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: 58b51d18b4754fd3b91055eafcbe58ec
+        expression: '{NOC Link:icmppingloss[{$LINK_REF1}].min(3m)}>20 and {NOC Link:icmppingloss[{$LINK_REF2}].min(3m)}>20'
+        priority: HIGH
+        name: Perda alta nos dois destinos (>20% por 3m)
+    - uuid: 6412a612769749ed93e2a39743235b19
+      name: Latencia ref1
+      type: SIMPLE
+      key: icmppingsec[{$LINK_REF1}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: e976c7f4c96b415ca178c4bf1bf53c62
+        expression: '{NOC Link:icmppingsec[{$LINK_REF1}].avg(3m)}>0.3 and {NOC Link:icmppingsec[{$LINK_REF2}].avg(3m)}>0.3'
+        priority: WARNING
+        name: Latencia alta nos dois destinos (>300ms por 3m)
+    - uuid: 02a947f72bf145cea016125e9995673e
+      name: Perda de pacotes ref2
+      type: SIMPLE
+      key: icmppingloss[{$LINK_REF2}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: 473e225eb2ff496f90e56c0df220568d
+      name: Latencia ref2
+      type: SIMPLE
+      key: icmppingsec[{$LINK_REF2}]
+      delay: 1m
+      history: 90d
+      trends: 365d
+    - uuid: 06314746cb534f7cb77fe0b996a648aa
+      name: Resolucao DNS
+      type: SIMPLE
+      key: net.dns[{$LINK_DNS_NAME}]
+      delay: 5m
+      history: 90d
+      triggers:
+      - uuid: 644756b664454688a7a4dee901919d6a
+        expression: '{NOC Link:net.dns[{$LINK_DNS_NAME}].last()}=0'
+        priority: HIGH
+        name: Falha de resolucao DNS

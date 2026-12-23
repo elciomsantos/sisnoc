@@ -1,0 +1,41 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 7cb8c496e5224a19a3cbf5bd455a1561
+    name: NOC/Self
+  templates:
+  - uuid: 4840a51fbec9423aa5f525c64bf05abd
+    template: NOC Self
+    name: NOC Self
+    description: Propria plataforma NOC no host (SPEC-10, camada interna). Exige tambem check EXTERNO independente — template sozinho nao detecta falha total do stack.
+    groups:
+    - name: NOC/Self
+    items:
+    - uuid: fbc205e442f34c9c81abd8c07223595c
+      name: Zabbix agent ping
+      type: ZABBIX_PASSIVE
+      key: agent.ping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 19afc61640f24a63acca6a3612f27b56
+        expression: '{NOC Self:agent.ping.last()}=0'
+        priority: DISASTER
+        name: Agente/propria plataforma indisponivel
+    - uuid: 1c17c568cd9f49d793eabbcf43492e0f
+      name: Containers Docker rodando
+      type: ZABBIX_PASSIVE
+      key: noc.docker.count
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 34e3332caa724b13a6b5e7cb662d3b66
+        expression: '{NOC Self:noc.docker.count.last()}=0'
+        priority: HIGH
+        name: Nenhum container Docker rodando no host do NOC
+    - uuid: e137a67648d24c18a892945d3a4211be
+      name: HTTP do portal NOC (via nginx local)
+      type: SIMPLE
+      key: net.tcp.service[http,127.0.0.1,80]
+      delay: 1m
+      history: 90d

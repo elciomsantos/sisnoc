@@ -1,0 +1,46 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: b67a583cd88e41d0a2022c622741439b
+    name: NOC/Security
+  templates:
+  - uuid: cea1a70b5d3c435e868215e7884eb3eb
+    template: NOC Camera HTTP
+    name: NOC Camera HTTP
+    description: Checagens basicas por host de camera (ICMP/HTTP/RTSP). Estado por canal/gravacao SOMENTE se o Digifort homologar (Fase 4) — nao assumir coleta direta.
+    groups:
+    - name: NOC/Security
+    items:
+    - uuid: 731b7e398efb406e82b734bc53e06b91
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: ab24f59a84bd4fe0a4f575ca214e7f5e
+        expression: '{NOC Camera HTTP:icmpping.max(3m)}=0'
+        priority: HIGH
+        name: Camera sem ICMP (3 ciclos)
+    - uuid: 2934ceaf498747daad448394bbcc3a2d
+      name: HTTP service
+      type: SIMPLE
+      key: net.tcp.service[http]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 5446627477f3425e8c9834155a798eec
+        expression: '{NOC Camera HTTP:net.tcp.service[http].last()}=0'
+        priority: WARNING
+        name: Camera HTTP indisponivel
+    - uuid: f64667f4062d4f128764c0cfda1d5cf8
+      name: RTSP service
+      type: SIMPLE
+      key: net.tcp.service[rtsp]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 400a44ec2d894a9ba2aefc2bde94ce02
+        expression: '{NOC Camera HTTP:net.tcp.service[rtsp].last()}=0'
+        priority: WARNING
+        name: Camera RTSP indisponivel

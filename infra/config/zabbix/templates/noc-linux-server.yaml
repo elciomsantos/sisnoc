@@ -1,0 +1,75 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: de746fd9aa2f48e1995ad17d23ddebbd
+    name: NOC/Servers
+  templates:
+  - uuid: e063a3c4d663483680d110412aa7e9e1
+    template: NOC Linux Server
+    name: NOC Linux Server
+    groups:
+    - name: NOC/Servers
+    items:
+    - uuid: 91562ad6a6da4833a6d903c1eb38395e
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 30s
+      history: 90d
+    - uuid: 96b0c5f04e9d448e83d7c96c310e6d3a
+      name: Zabbix agent ping
+      type: ZABBIX_PASSIVE
+      key: agent.ping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: dc171931533b42f8bd7d828eaa6ca8cb
+        expression: '{NOC Linux Server:agent.ping.last()}=0'
+        priority: DISASTER
+        name: Host indisponivel (agent ping)
+    - uuid: 44443610024b44c99579a380b6eb3704
+      name: CPU utilization (avg1m)
+      type: ZABBIX_PASSIVE
+      key: system.cpu.util[percpu,system,avg1m]
+      delay: 1m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: 4fea6780e020459c8f5ed7226a259ac7
+        expression: '{NOC Linux Server:system.cpu.util[percpu,system,avg1m].min(5m)}>=90'
+        priority: HIGH
+        name: CPU alta (>90% por 5m)
+    - uuid: 4b9e0e08f45541ea85ef8fbdca105538
+      name: Memory utilization
+      type: ZABBIX_PASSIVE
+      key: vm.memory.utilization
+      delay: 1m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: 592d0ce0de2d4cbf9afa85096ae76e1f
+        expression: '{NOC Linux Server:vm.memory.utilization.min(5m)}>=90'
+        priority: HIGH
+        name: Memoria alta (>90% por 5m)
+    - uuid: 75c9aa4450a744f59621851a5ef0a1d7
+      name: Disk usage / (pused)
+      type: ZABBIX_PASSIVE
+      key: vfs.fs.size[/,pused]
+      delay: 5m
+      history: 90d
+      trends: 365d
+      triggers:
+      - uuid: 328c812c89f54cc8addb42547704523e
+        expression: '{NOC Linux Server:vfs.fs.size[/,pused].last()}>=85'
+        priority: WARNING
+        name: Disco / acima de 85%
+      - uuid: 8492b9ccb9ec4b319d5166cf2e6e0391
+        expression: '{NOC Linux Server:vfs.fs.size[/,pused].last()}>=95'
+        priority: DISASTER
+        name: Disco / acima de 95%
+    - uuid: 7cd6ff72d2524c8ca53a652533dcdd1e
+      name: Uptime
+      type: ZABBIX_PASSIVE
+      key: system.uptime
+      delay: 1m
+      history: 90d

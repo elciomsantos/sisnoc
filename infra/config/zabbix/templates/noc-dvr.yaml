@@ -1,0 +1,53 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: c2ca4a859f634dbaaa54802a8ff2dc85
+    name: NOC/Security
+  templates:
+  - uuid: ce6452d257744976b429d0663374293b
+    template: NOC DVR NVR
+    name: NOC DVR NVR
+    description: HTTP/RTSP + item customizado de canais/gravacao SOMENTE apos homologacao da API do fabricante/Digifort (Fase 4). Chave noc.dvr.channels.status e placeholder ate la.
+    groups:
+    - name: NOC/Security
+    items:
+    - uuid: 190c386cc92f45558d7f042818fe3952
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 4b49168f85334927b6d6a90874073d4f
+        expression: '{NOC DVR NVR:icmpping.max(3m)}=0'
+        priority: HIGH
+        name: DVR/NVR sem ICMP (3 ciclos)
+    - uuid: 7a9fcb08bfbd43bfaa89992d5f3bdc5d
+      name: HTTP service
+      type: SIMPLE
+      key: net.tcp.service[http]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 8b1910cafaa4483699f3270a6035cb06
+        expression: '{NOC DVR NVR:net.tcp.service[http].last()}=0'
+        priority: WARNING
+        name: DVR/NVR HTTP indisponivel
+    - uuid: 961d810970ac480497ff9550a02bb012
+      name: RTSP service
+      type: SIMPLE
+      key: net.tcp.service[rtsp]
+      delay: 1m
+      history: 90d
+      triggers:
+      - uuid: 810d65ba426e45d2b896ddcfde210930
+        expression: '{NOC DVR NVR:net.tcp.service[rtsp].last()}=0'
+        priority: WARNING
+        name: DVR/NVR RTSP indisponivel
+    - uuid: 2a14f531885c4fabb9a228c2f09a14cb
+      name: Canais/gravacao (custom — Fase 4)
+      type: ZABBIX_PASSIVE
+      key: noc.dvr.channels.status
+      delay: 5m
+      history: 90d
+      value_type: TEXT

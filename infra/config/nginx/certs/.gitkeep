@@ -1,0 +1,2 @@
+# Certificados TLS de producao (fullchain.pem/privkey.pem) gerados na Fase 1.
+# Nunca commitar chaves privadas.

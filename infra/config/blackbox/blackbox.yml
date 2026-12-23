@@ -1,0 +1,19 @@
+# Blackbox Exporter — modulos minimos (SPEC-05 §5.5).
+modules:
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200, 204, 301, 302]
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+  dns_udp:
+    prober: dns
+    dns:
+      query_name: "exemplo.local" # TODO Fase 0/1: DNS interno real
+      query_type: "A"
+  icmp:
+    prober: icmp
+    timeout: 3s
