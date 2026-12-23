@@ -107,6 +107,11 @@ pnpm --filter @noc/mcp-server build   # gera dist/index.js (usado pelo opencode.
 Configuração: `NOC_API_BASE_URL`, `NOC_API_TOKEN`, `NOC_API_TIMEOUT_MS`.
 Sem backend no ar, as tools retornam erro tratável ao agente (sem crash).
 
+Para rodar o cérebro do agente **dentro do servidor, sem internet** (Ollama
+local na rede `noc-ai` internal, modelo `sisnoc-noc`): ver
+**`agente-local-ollama.md`** (arquitetura, dimensionamento, provisionamento
+air-gap, firewall e critérios de aceite offline).
+
 ## Limites atuais
 
 - Coleta Zabbix/Digifort e integrações SIGAV/SIGMON/SICAV dependem do

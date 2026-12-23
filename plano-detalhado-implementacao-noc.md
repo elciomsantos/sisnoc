@@ -137,6 +137,8 @@ decisão: agente AI **consulta**, nunca executa ação operacional. Sem tool de 
 | Dependência | Contratos da API nascem na Fase 5 e são validados operacionalmente nas Fases 7–8; o scaffold funciona hoje contra endpoints mockados da SPEC-03 (smoke stdio: initialize + tools/list + 3 calls, só GET, Bearer correto) |
 | Gate de segurança | Fase 9 inclui revisão do MCP nos 20 controles (secrets, menor privilégio, transporte do token, logs sem credencial) |
 
+**Agente local offline (cérebro no próprio servidor):** o LLM roda **dentro do host do SISNOC via Ollama**, na rede Docker `noc-ai` **internal** (sem NAT/egress), com `OLLAMA_NO_CLOUD=true`, porta só em loopback e modelo customizado `sisnoc-noc` (`qwen3:8b`, temp 0.2, ctx 8192) — detalhamento completo, provisionamento (janela com internet ou air-gap por mídia), dimensionamento por hardware e critérios de aceite offline em **`agente-local-ollama.md`**; artefatos prontos em `infra/compose/docker-compose.ollama.yml` e `infra/config/ollama/Modelfile.sisnoc`. O agente só fala com o NOC pelas tools MCP acima; sem ele, a operação segue pela UI/Grafana.
+
 ## 8. Integrações — o que validar antes de codar
 
 | Sistema | Caminho preferido | Validar na Fase 0/1 | Fallback honesto |
